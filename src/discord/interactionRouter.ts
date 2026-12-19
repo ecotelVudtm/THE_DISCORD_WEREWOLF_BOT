@@ -1,4 +1,5 @@
 import { MessageFlags, type Interaction } from 'discord.js';
+import { buildHelpView, isHelpTab } from '../ui/helpViews.js';
 import type { OfflineController } from './offlineController.js';
 import type { OnlineController } from './onlineController.js';
 
@@ -23,6 +24,13 @@ export async function routeInteraction(
         await online.handleCommand(interaction);
       } else if (interaction.commandName === 'offline') {
         await offline.handleCommand(interaction);
+      } else if (interaction.commandName === 'help') {
+        const requested = interaction.options.getString('muc') ?? 'overview';
+        const tab = isHelpTab(requested) ? requested : 'overview';
+        await interaction.reply({
+          ...buildHelpView(tab, interaction.guildId ?? 'dm'),
+          flags: MessageFlags.Ephemeral,
+        });
       }
       return;
     }
@@ -34,6 +42,17 @@ export async function routeInteraction(
         await online.handleButton(interaction, parsed.action, parsed.extra);
       } else if (parsed.mode === 'off') {
         await offline.handleButton(interaction, parsed.action, parsed.extra);
+      } else if (parsed.mode === 'help') {
+        const tab = isHelpTab(parsed.action) ? parsed.action : 'overview';
+        const scopeId = interaction.guildId ?? 'dm';
+        if (parsed.extra === 'open') {
+          await interaction.reply({
+            ...buildHelpView(tab, scopeId),
+            flags: MessageFlags.Ephemeral,
+          });
+        } else {
+          await interaction.update(buildHelpView(tab, scopeId));
+        }
       }
       return;
     }

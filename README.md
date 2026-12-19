@@ -9,7 +9,7 @@
 <h1 align="center">Ma Sói GM · Discord Werewolf Bot</h1>
 
 <p align="center">
-  Bot Quản trò Ma Sói độc lập bằng tiếng Việt — hỗ trợ cả <strong>Trợ lý Offline</strong> ngoài đời lẫn <strong>Quản trò Online tự động</strong> trên Discord.
+  Bot Quản trò Ma Sói độc lập bằng tiếng Việt - hỗ trợ cả <strong>Trợ lý Offline</strong> ngoài đời lẫn <strong>Quản trò Online tự động</strong> trên Discord.
 </p>
 
 <p align="center">
@@ -21,14 +21,16 @@
 
 ---
 
+> Xem hướng dẫn đầy đủ cho người mới và Quản trò tại [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md) hoặc gõ `/help` trực tiếp trong Discord.
+
 ## 1. Hai chế độ hoạt động
 
-- **Chế độ Offline (`/offline`) — Trợ lý Quản trò trực tiếp**
+- **Chế độ Offline (`/offline`) - Trợ lý Quản trò trực tiếp**
   - Hỗ trợ **Bốc bài ngẫu nhiên qua bot** (mỗi người tự bấm `[Xem vai bí mật]` trên điện thoại) hoặc **Gán vai thủ công** cho bộ bài giấy thật ngoài đời.
   - Checklist ban đêm chống nhầm lẫn theo đúng thứ tự (`Sói → Bảo vệ → Phù thủy → Tiên tri`), có nút quay lại, tự chặn Bảo vệ chọn trùng 2 đêm liên tiếp và trả ngay kết quả soi + gợi ý ra hiệu cho Quản trò.
   - Tự động giải quyết xung đột kỹ năng đêm, sinh câu thoại mẫu buổi sáng, hỗ trợ lượt bắn Thợ săn và đồng hồ đếm ngược 3 phút thảo luận.
 
-- **Chế độ Online (`/game`) — Quản trò tự động 100% trên Discord**
+- **Chế độ Online (`/game`) - Quản trò tự động 100% trên Discord**
   - Tương tác hoàn toàn qua Slash Commands, Buttons, Select Menus, Modals và tin nhắn ẩn (Ephemeral) để tránh gõ sai cú pháp hoặc lộ vai.
   - Tự động tắt/mở mic Voice theo từng pha (Ban đêm tắt toàn bộ, Ban ngày mở người sống, Biện hộ 60 giây chỉ mở riêng người bị đề cử).
   - Bỏ phiếu 2 vòng (**Đề cử → Biện hộ 60 giây → Phán quyết `🪢 Treo cổ` / `🕊️ Tha bổng`**).
@@ -36,7 +38,7 @@
 
 ---
 
-## 2. Bộ vai trò (v1 — Classic Core)
+## 2. Bộ vai trò (v1 - Classic Core)
 
 | Phe | Vai trò | Chức năng |
 | --- | --- | --- |
@@ -124,6 +126,7 @@ npm test           # Chạy bộ unit test (node:test)
 
 | Lệnh | Mô tả |
 | --- | --- |
+| `/help` | Mở bảng hướng dẫn tương tác (Tổng quan, Vai trò & Luật, Online, Offline). |
 | `/offline start` | Mở bàn chơi công khai và Bảng điều khiển ẩn cho Quản trò. |
 | `/offline panel` | Mở lại Bảng điều khiển Quản trò. |
 | `/offline cancel` | Kết thúc phiên Trợ lý Offline hiện tại. |
@@ -140,6 +143,7 @@ npm test           # Chạy bộ unit test (node:test)
 
 ```text
 assets/               # Biểu tượng (bot-icon.png) và biểu ngữ (banner.png)
+docs/                 # Sổ tay hướng dẫn người chơi chi tiết
 src/
 ├── config.ts         # Nạp biến môi trường và cấu hình thời gian từng pha
 ├── deploy-commands.ts

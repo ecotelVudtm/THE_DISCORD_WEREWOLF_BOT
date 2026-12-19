@@ -63,6 +63,10 @@ export function buildLobbyView(engine: GameEngine): ViewPayload {
       .setCustomId(cid('on', 'cancel', guildId))
       .setLabel('Hủy phòng')
       .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId(`ww:help:online:${guildId}:open`)
+      .setLabel('Hướng dẫn')
+      .setStyle(ButtonStyle.Secondary),
   );
 
   const toggleRow = new ActionRowBuilder<ButtonBuilder>().addComponents(

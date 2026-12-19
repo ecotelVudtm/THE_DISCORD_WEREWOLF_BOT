@@ -115,6 +115,10 @@ export function buildOfflinePublicMessage(engine: OfflineEngine): ViewPayload {
       .setCustomId(cid('off', 'panel', guildId))
       .setLabel('Mở Bảng Quản Trò')
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`ww:help:offline:${guildId}:open`)
+      .setLabel('Hướng dẫn')
+      .setStyle(ButtonStyle.Secondary),
   );
 
   return { embeds: [embed], components: [row] };
@@ -345,7 +349,7 @@ export function buildOfflineGmPanel(
         }));
 
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Bảo vệ** ${guards.length === 0 ? '*(Đã chết hoặc không có trong ván — hãy giả vờ gọi để tránh lộ)*' : ''}\nĐọc: *"Bảo vệ ơi, đêm nay bạn muốn bảo vệ ai?"*\n${lastGuardName ? `Đêm trước đã bảo vệ: **${lastGuardName}** (tự ẩn khỏi danh sách)\n` : ''}Đang bảo vệ: **${currentTarget}**`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Bảo vệ** ${guards.length === 0 ? '*(Đã chết hoặc không có trong ván - hãy giả vờ gọi để tránh lộ)*' : ''}\nĐọc: *"Bảo vệ ơi, đêm nay bạn muốn bảo vệ ai?"*\n${lastGuardName ? `Đêm trước đã bảo vệ: **${lastGuardName}** (tự ẩn khỏi danh sách)\n` : ''}Đang bảo vệ: **${currentTarget}**`,
       );
       components.push(
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -365,7 +369,7 @@ export function buildOfflineGmPanel(
         : 'Không dùng';
 
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Phù thủy** ${!witch ? '*(Đã chết hoặc không có trong ván — giả vờ gọi)*' : ''}\nNạn nhân bị Sói cắn: **${wolfVictim ?? 'Không có'}**\nBình cứu: **${witch?.healPotion ? (engine.nightActions.witchHealUsed ? 'Đang chọn DÙNG' : 'Còn (chưa dùng đêm nay)') : 'Đã hết'}**\nBình độc: **${witch?.poisonPotion ? poisonName : 'Đã hết'}**`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Phù thủy** ${!witch ? '*(Đã chết hoặc không có trong ván - giả vờ gọi)*' : ''}\nNạn nhân bị Sói cắn: **${wolfVictim ?? 'Không có'}**\nBình cứu: **${witch?.healPotion ? (engine.nightActions.witchHealUsed ? 'Đang chọn DÙNG' : 'Còn (chưa dùng đêm nay)') : 'Đã hết'}**\nBình độc: **${witch?.poisonPotion ? poisonName : 'Đã hết'}**`,
       );
 
       components.push(
@@ -402,7 +406,7 @@ export function buildOfflineGmPanel(
         ? `\nKết quả: **${engine.lastSeerCheck.targetName}** → **${engine.lastSeerCheck.signalHint}**`
         : '';
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Tiên tri** ${seers.length === 0 ? '*(Đã chết hoặc không có trong ván — giả vờ gọi)*' : ''}\nĐọc: *"Tiên tri ơi, đêm nay bạn muốn soi ai?"*${resultText}`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Tiên tri** ${seers.length === 0 ? '*(Đã chết hoặc không có trong ván - giả vờ gọi)*' : ''}\nĐọc: *"Tiên tri ơi, đêm nay bạn muốn soi ai?"*${resultText}`,
       );
       components.push(
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(

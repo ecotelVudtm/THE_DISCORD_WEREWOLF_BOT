@@ -25,7 +25,7 @@ export const GLYPHS = {
   ACTIVE: '▸',
   DONE: '✓',
   SEP: '·',
-  DIVIDER: '────────────────────────',
+  DIVIDER: '------------------------',
 } as const;
 
 export function cid(mode: 'on' | 'off', action: string, guildId: string, extra?: string): string {
