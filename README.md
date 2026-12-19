@@ -79,3 +79,7 @@ src/
 └── discord/          # Quản lý kênh, Voice, Session mutex và Controllers
 tests/                # Unit tests cho balancer, resolver, gameEngine, offlineEngine
 ```
+
+## 6. Giấy phép
+
+Dự án được phát hành theo giấy phép **MIT License**. Bạn hoàn toàn tự do sao chép, chỉnh sửa, phân phối và sử dụng lại mã nguồn, với điều kiện **bắt buộc giữ nguyên thông báo bản quyền / ghi nguồn tác giả** (`Đặng Thái Minh Vũ - @ecotelVudtm`) theo nội dung trong tệp [LICENSE](LICENSE).

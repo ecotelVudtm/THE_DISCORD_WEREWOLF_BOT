@@ -2,6 +2,8 @@
   "name": "the-discord-werewolf-bot",
   "version": "1.0.0",
   "description": "Discord Werewolf GM Bot supporting Offline Assistant and Full-Auto Online modes",
+  "author": "Đặng Thái Minh Vũ (ecotelVudtm)",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "scripts": {
