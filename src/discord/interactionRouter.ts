@@ -1,0 +1,85 @@
+import { MessageFlags, type Interaction } from 'discord.js';
+import type { OfflineController } from './offlineController.js';
+import type { OnlineController } from './onlineController.js';
+
+function parseCustomId(customId: string): { mode: string; action: string; extra?: string } | null {
+  if (!customId.startsWith('ww:')) return null;
+  const parts = customId.split(':');
+  if (parts.length < 4) return null;
+  const mode = parts[1]!;
+  const action = parts[2]!;
+  const extra = parts.length > 4 ? parts.slice(4).join(':') : undefined;
+  return { mode, action, extra };
+}
+
+export async function routeInteraction(
+  interaction: Interaction,
+  online: OnlineController,
+  offline: OfflineController,
+): Promise<void> {
+  try {
+    if (interaction.isChatInputCommand()) {
+      if (interaction.commandName === 'game') {
+        await online.handleCommand(interaction);
+      } else if (interaction.commandName === 'offline') {
+        await offline.handleCommand(interaction);
+      }
+      return;
+    }
+
+    if (interaction.isButton()) {
+      const parsed = parseCustomId(interaction.customId);
+      if (!parsed) return;
+      if (parsed.mode === 'on') {
+        await online.handleButton(interaction, parsed.action, parsed.extra);
+      } else if (parsed.mode === 'off') {
+        await offline.handleButton(interaction, parsed.action, parsed.extra);
+      }
+      return;
+    }
+
+    if (interaction.isStringSelectMenu()) {
+      const parsed = parseCustomId(interaction.customId);
+      if (!parsed) return;
+      if (parsed.mode === 'on') {
+        await online.handleSelect(interaction, parsed.action);
+      } else if (parsed.mode === 'off') {
+        await offline.handleSelect(interaction, parsed.action, parsed.extra);
+      }
+      return;
+    }
+
+    if (interaction.isUserSelectMenu()) {
+      const parsed = parseCustomId(interaction.customId);
+      if (!parsed) return;
+      if (parsed.mode === 'off') {
+        await offline.handleUserSelect(interaction, parsed.action);
+      }
+      return;
+    }
+
+    if (interaction.isModalSubmit()) {
+      const parsed = parseCustomId(interaction.customId);
+      if (!parsed) return;
+      if (parsed.mode === 'off') {
+        await offline.handleModal(interaction, parsed.action);
+      }
+    }
+  } catch (err) {
+    console.error('[interactionRouter] Lỗi xử lý tương tác:', err);
+    if (!interaction.isRepliable()) return;
+    const payload = {
+      content: 'Đã xảy ra lỗi khi xử lý thao tác. Vui lòng thử lại.',
+      flags: MessageFlags.Ephemeral,
+    } as const;
+    try {
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(payload);
+      } else {
+        await interaction.reply(payload);
+      }
+    } catch {
+      // Tương tác đã hết hạn
+    }
+  }
+}
