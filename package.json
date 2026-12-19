@@ -1,0 +1,24 @@
+{
+  "name": "the-discord-werewolf-bot",
+  "version": "1.0.0",
+  "description": "Discord Werewolf GM Bot supporting Offline Assistant and Full-Auto Online modes",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "deploy": "tsx src/deploy-commands.ts",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
