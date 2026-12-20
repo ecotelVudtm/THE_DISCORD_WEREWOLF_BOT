@@ -1,4 +1,4 @@
-import type { Message } from 'discord.js';
+import type { Message, TextChannel, ThreadChannel } from 'discord.js';
 import type { GameEngine } from '../engine/gameEngine.js';
 import type { OfflineEngine } from '../engine/offlineEngine.js';
 import type { WerewolfArena } from './channelManager.js';
@@ -8,13 +8,14 @@ export interface OnlineSession {
   arena: WerewolfArena;
   engine: GameEngine;
   lobbyMessage: Message | null;
+  matchChannel: TextChannel | ThreadChannel;
+  matchThread: ThreadChannel | null;
   activeVillageMessage: Message | null;
   wolfPromptMessage: Message | null;
-  guardPromptMessage: Message | null;
-  seerPromptMessage: Message | null;
-  witchPromptMessage: Message | null;
   witchDraftHeal: boolean;
   witchDraftPoisonId: string | null;
+  cupidFirstPick: string | null;
+  hoodlumFirstPick: string | null;
   phaseNonce: number;
   timer: NodeJS.Timeout | null;
 }
@@ -22,6 +23,7 @@ export interface OnlineSession {
 export interface OfflineSession {
   guildId: string;
   channelId: string;
+  offlineThread: ThreadChannel | null;
   engine: OfflineEngine;
   publicMessage: Message | null;
   showRoles: boolean;

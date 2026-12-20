@@ -7,28 +7,32 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { TimerConfig } from '../config.js';
-import { GameEngine } from '../engine/gameEngine.js';
-import { getRole, type OptionalSpecialRole } from '../engine/roles.js';
 import { buildRoleDeck } from '../engine/balancer.js';
+import { GameEngine } from '../engine/gameEngine.js';
+import type { DeckPreset, OptionalRoleId } from '../engine/types.js';
 import {
   applyPhasePermissions,
+  archiveMatchThread,
+  createMatchThread,
   ensureArena,
+  populateGuideChannel,
   resetArenaPermissions,
 } from './channelManager.js';
+import type { OnlineSession, SessionStore } from './sessionStore.js';
 import {
+  applyDefenseVoice,
+  gatherPlayersToMainVoice,
   moveToGraveyard,
   muteAllAliveForNight,
-  applyDefenseVoice,
   resetVoiceAfterGame,
   unmuteAliveForDay,
 } from './voiceManager.js';
-import type { OnlineSession, SessionStore } from './sessionStore.js';
+import { buildHelpView } from '../ui/helpViews.js';
 import {
   buildDawnSummaryView,
   buildDayDiscussionView,
   buildDefenseView,
   buildGraveyardWelcomeEmbed,
-  buildGuardNightPrompt,
   buildHunterShotView,
   buildJudgementResultEmbed,
   buildJudgementView,
@@ -36,13 +40,20 @@ import {
   buildNightStartedPublicView,
   buildNominationSkippedEmbed,
   buildNominationView,
-  buildSeerNightPrompt,
+  buildPersonalNightActionView,
+  buildPersonalRoleCard,
   buildVictoryView,
-  buildWitchNightPrompt,
   buildWolfNightPrompt,
 } from '../ui/onlineViews.js';
-import { COLORS, formatRoleName } from '../ui/theme.js';
 import { EmbedBuilder } from 'discord.js';
+import { COLORS, formatFactionDot, formatRoleName } from '../ui/theme.js';
+
+function formatClockTag(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
 
 export class OnlineController {
   constructor(
@@ -80,6 +91,20 @@ export class OnlineController {
     session.activeVillageMessage = null;
   }
 
+  private async flushNotifications(guild: Guild, session: OnlineSession): Promise<void> {
+    const items = session.engine.roleNotifications.splice(0);
+    await Promise.all(
+      items.map(async (note) => {
+        try {
+          const user = await guild.client.users.fetch(note.playerId);
+          await user.send({ content: note.message });
+        } catch {
+          // Người chơi khóa DM vẫn thấy trong nút [Xem vai bí mật]
+        }
+      }),
+    );
+  }
+
   async handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
     const guild = interaction.guild;
     if (!guild) {
@@ -101,26 +126,23 @@ export class OnlineController {
       }
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const arena = await ensureArena(guild, this.botId);
+      await populateGuideChannel(arena, this.botId);
       await interaction.editReply({
-        content: `Đã sẵn sàng khu vực **${arena.category.name}**.\nTạo ván mới tại <#${arena.lobby.id}> bằng lệnh \`/game create\`.`,
+        content: [
+          `Đã sẵn sàng danh mục **${arena.category.name}**.`,
+          `- Hướng dẫn cố định: <#${arena.guide.id}>`,
+          `- Tạo sảnh chơi: <#${arena.lobby.id}> bằng lệnh \`/game create\``,
+          `- Kênh Voice chính: <#${arena.mainVoice.id}>`,
+        ].join('\n'),
       });
       return;
     }
 
     if (sub === 'roles') {
-      const embed = new EmbedBuilder()
-        .setColor(COLORS.LOBBY)
-        .setTitle('Bộ vai trò Ma Sói · Classic Core')
-        .setDescription(
-          (['villager', 'seer', 'guard', 'witch', 'hunter', 'werewolf'] as const)
-            .map((id) => {
-              const r = getRole(id);
-              const side = r.faction === 'werewolf' ? 'Phe Sói' : 'Phe Dân';
-              return `**${r.name}** (${side})\n${r.abilityDesc}`;
-            })
-            .join('\n\n'),
-        );
-      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        ...buildHelpView('village', guild.id),
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
 
@@ -140,6 +162,26 @@ export class OnlineController {
       return;
     }
 
+    if (sub === 'gather') {
+      const session = this.store.online.get(guild.id);
+      if (!session) {
+        await interaction.reply({
+          content: 'Hiện không có ván Ma Sói Online nào đang mở.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const moved = await gatherPlayersToMainVoice(guild, session.arena, session.engine.players);
+      await interaction.editReply({
+        content:
+          moved > 0
+            ? `Đã kéo **${moved}** người chơi vào <#${session.arena.mainVoice.id}>.`
+            : `Mọi người chơi đang trong Voice đều đã ở <#${session.arena.mainVoice.id}> (hoặc chưa vào kênh thoại nào).`,
+      });
+      return;
+    }
+
     if (sub === 'create') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await this.store.withGuildLock(guild.id, async () => {
@@ -150,6 +192,10 @@ export class OnlineController {
           return;
         }
         const arena = await ensureArena(guild, this.botId);
+        const guideMsgs = await arena.guide.messages.fetch({ limit: 1 }).catch(() => null);
+        if (!guideMsgs || guideMsgs.size === 0) {
+          await populateGuideChannel(arena, this.botId);
+        }
         await resetArenaPermissions(arena, this.botId, false);
         const engine = new GameEngine(guild.id, interaction.user.id);
         const member = await guild.members.fetch(interaction.user.id).catch(() => null);
@@ -161,19 +207,20 @@ export class OnlineController {
           arena,
           engine,
           lobbyMessage: lobbyMsg,
+          matchChannel: arena.village,
+          matchThread: null,
           activeVillageMessage: null,
           wolfPromptMessage: null,
-          guardPromptMessage: null,
-          seerPromptMessage: null,
-          witchPromptMessage: null,
           witchDraftHeal: false,
           witchDraftPoisonId: null,
+          cupidFirstPick: null,
+          hoodlumFirstPick: null,
           phaseNonce: 0,
           timer: null,
         };
         this.store.online.set(guild.id, session);
         await interaction.editReply({
-          content: `Đã tạo sảnh chờ tại <#${arena.lobby.id}>.`,
+          content: `Đã tạo sảnh chờ tại <#${arena.lobby.id}>. Xem luật tại <#${arena.guide.id}>.`,
         });
       });
       return;
@@ -197,10 +244,12 @@ export class OnlineController {
           });
           return;
         }
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const result = await this.startMatch(guild, session);
-        await interaction.reply({
-          content: result.ok ? 'Ván đấu đã bắt đầu!' : result.error ?? 'Không thể bắt đầu.',
-          flags: MessageFlags.Ephemeral,
+        await interaction.editReply({
+          content: result.ok
+            ? `Ván đấu đã bắt đầu tại <#${session.matchChannel.id}>!`
+            : result.error ?? 'Không thể bắt đầu.',
         });
       });
       return;
@@ -226,7 +275,7 @@ export class OnlineController {
         }
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         await this.cleanupSession(guild, session, 'Ván đấu đã bị hủy bởi chủ phòng.');
-        await interaction.editReply({ content: 'Đã hủy ván đấu và đặt lại quyền các kênh.' });
+        await interaction.editReply({ content: 'Đã hủy ván đấu, đóng Thread và đặt lại quyền kênh.' });
       });
     }
   }
@@ -270,15 +319,15 @@ export class OnlineController {
         return;
       }
 
-      if (action === 'toggle' && extra) {
+      if (action === 'preset' && extra) {
         if (!this.isHostOrAdmin(session, interaction.user.id, isAdmin)) {
           await interaction.reply({
-            content: 'Chỉ chủ phòng mới chỉnh được vai trò.',
+            content: 'Chỉ chủ phòng mới đổi được bộ bài.',
             flags: MessageFlags.Ephemeral,
           });
           return;
         }
-        session.engine.toggleRole(extra as OptionalSpecialRole);
+        session.engine.setPreset(extra as DeckPreset);
         await interaction.update(buildLobbyView(session.engine));
         return;
       }
@@ -296,6 +345,18 @@ export class OnlineController {
         return;
       }
 
+      if (action === 'gather') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const moved = await gatherPlayersToMainVoice(guild, session.arena, session.engine.players);
+        await interaction.editReply({
+          content:
+            moved > 0
+              ? `Đã chuyển **${moved}** người chơi vào <#${session.arena.mainVoice.id}>.`
+              : `Không có ai cần chuyển thêm vào <#${session.arena.mainVoice.id}>.`,
+        });
+        return;
+      }
+
       if (action === 'start') {
         if (!this.isHostOrAdmin(session, interaction.user.id, isAdmin)) {
           await interaction.reply({
@@ -308,7 +369,7 @@ export class OnlineController {
         const res = await this.startMatch(guild, session);
         await interaction.editReply({
           content: res.ok
-            ? `Đã chia vai và mở các phòng riêng. Theo dõi tại <#${session.arena.village.id}>.`
+            ? `Đã chia vai, gom Voice và mở Thread ván đấu tại <#${session.matchChannel.id}>.`
             : res.error!,
         });
         return;
@@ -328,6 +389,80 @@ export class OnlineController {
         return;
       }
 
+      if (action === 'my_role') {
+        const player = session.engine.getPlayer(interaction.user.id);
+        if (!player) {
+          await interaction.reply({
+            content: 'Bạn không tham gia ván đấu này.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        await interaction.reply({
+          embeds: [buildPersonalRoleCard(session.engine, player)],
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      if (action === 'night_action') {
+        const player = session.engine.getPlayer(interaction.user.id);
+        if (!player) {
+          await interaction.reply({
+            content: 'Bạn không tham gia ván đấu này.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        await interaction.reply({
+          ...buildPersonalNightActionView(session.engine, player, {
+            firstPick:
+              player.role === 'cupid'
+                ? session.cupidFirstPick
+                : player.role === 'hoodlum'
+                  ? session.hoodlumFirstPick
+                  : null,
+            witchHeal: session.witchDraftHeal,
+            witchPoison: session.witchDraftPoisonId,
+          }),
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      if (action === 'grave_log') {
+        const player = session.engine.getPlayer(interaction.user.id);
+        if (player && player.alive && session.engine.phase !== 'ENDED') {
+          await interaction.reply({
+            content: 'Chỉ người đã chết ở Nghĩa Địa mới được xem nhật ký toàn cục.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        const embed = new EmbedBuilder()
+          .setColor(COLORS.GRAVEYARD)
+          .setTitle('Nhật ký Nghĩa Địa (Chỉ người đã chết)')
+          .setDescription(
+            session.engine.nightEventsLog.join('\n\n') || 'Chưa có biến động đêm nào.',
+          );
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        return;
+      }
+
+      if (action === 'act_tm' && (extra === 'yes' || extra === 'no')) {
+        const res = session.engine.submitTroublemaker(interaction.user.id, extra === 'yes');
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        const player = session.engine.getPlayer(interaction.user.id)!;
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) {
+          await this.finishNightMain(guild, session);
+        }
+        return;
+      }
+
       if (action === 'witch_heal') {
         const witch = session.engine.getAliveByRole('witch')[0];
         if (!witch || witch.id !== interaction.user.id) {
@@ -337,22 +472,12 @@ export class OnlineController {
           });
           return;
         }
-        if (session.engine.phase !== 'NIGHT_WITCH' || session.engine.nightActions.witchSubmitted) {
-          await interaction.reply({
-            content: 'Không thể thay đổi lựa chọn lúc này.',
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
         session.witchDraftHeal = !session.witchDraftHeal;
-        const endsAt = session.engine.phaseEndsAt ?? Date.now() + this.timers.nightWitchSec * 1000;
         await interaction.update(
-          buildWitchNightPrompt(
-            session.engine,
-            endsAt,
-            session.witchDraftHeal,
-            session.witchDraftPoisonId,
-          ),
+          buildPersonalNightActionView(session.engine, witch, {
+            witchHeal: session.witchDraftHeal,
+            witchPoison: session.witchDraftPoisonId,
+          }),
         );
         return;
       }
@@ -367,14 +492,12 @@ export class OnlineController {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
           return;
         }
-        const endsAt = session.engine.phaseEndsAt ?? Date.now();
+        const witch = session.engine.getPlayer(interaction.user.id)!;
         await interaction.update(
-          buildWitchNightPrompt(
-            session.engine,
-            endsAt,
-            session.witchDraftHeal,
-            session.witchDraftPoisonId,
-          ),
+          buildPersonalNightActionView(session.engine, witch, {
+            witchHeal: session.witchDraftHeal,
+            witchPoison: session.witchDraftPoisonId,
+          }),
         );
         await this.resolveAndAdvanceFromNight(guild, session);
         return;
@@ -404,13 +527,7 @@ export class OnlineController {
           });
           return;
         }
-        if (session.engine.phase !== 'DAY_DISCUSSION') {
-          await interaction.reply({
-            content: 'Hiện không ở vòng thảo luận.',
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
+        if (session.engine.phase !== 'DAY_DISCUSSION') return;
         await interaction.deferUpdate();
         await this.beginNomination(guild, session);
         return;
@@ -453,6 +570,7 @@ export class OnlineController {
   async handleSelect(
     interaction: StringSelectMenuInteraction,
     action: string,
+    extra?: string,
   ): Promise<void> {
     const guild = interaction.guild;
     if (!guild) return;
@@ -468,6 +586,20 @@ export class OnlineController {
       }
       const value = interaction.values[0];
       if (!value) return;
+      const isAdmin = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
+
+      if (action === 'toggle_role') {
+        if (!this.isHostOrAdmin(session, interaction.user.id, isAdmin)) {
+          await interaction.reply({
+            content: 'Chỉ chủ phòng mới chỉnh được danh sách vai.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        session.engine.toggleRole(value as OptionalRoleId);
+        await interaction.update(buildLobbyView(session.engine));
+        return;
+      }
 
       if (action === 'wolf_vote') {
         const res = session.engine.submitWolfVote(interaction.user.id, value);
@@ -483,37 +615,148 @@ export class OnlineController {
         return;
       }
 
-      if (action === 'guard_pick') {
+      const player = session.engine.getPlayer(interaction.user.id);
+      if (!player) {
+        await interaction.reply({
+          content: 'Bạn không tham gia ván đấu này.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      if (action === 'act_guard') {
         const res = session.engine.submitGuardProtect(interaction.user.id, value);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
           return;
         }
-        const endsAt = session.engine.phaseEndsAt ?? Date.now();
-        await interaction.update(buildGuardNightPrompt(session.engine, endsAt));
-        if (session.engine.isNightMainComplete()) {
-          await this.finishNightMain(guild, session);
-        }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
         return;
       }
 
-      if (action === 'seer_pick') {
+      if (action === 'act_priest') {
+        const res = session.engine.submitPriestBless(
+          interaction.user.id,
+          value === '__skip__' ? null : value,
+        );
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_seer') {
         const res = session.engine.submitSeerInspect(interaction.user.id, value);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
           return;
         }
-        const endsAt = session.engine.phaseEndsAt ?? Date.now();
-        await interaction.update(buildSeerNightPrompt(session.engine, endsAt, res.data));
-        if (session.engine.isNightMainComplete()) {
-          await this.finishNightMain(guild, session);
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_pi') {
+        const res = session.engine.submitPiInspect(
+          interaction.user.id,
+          value === '__skip__' ? null : value,
+        );
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
         }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_spell') {
+        const res = session.engine.submitSpellcasterSilence(interaction.user.id, value);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_dop') {
+        const res = session.engine.submitDoppelganger(interaction.user.id, value);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_dire') {
+        const res = session.engine.submitDireWolfCompanion(interaction.user.id, value);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_cupid') {
+        if (!extra || extra === 'first') {
+          session.cupidFirstPick = value;
+          await interaction.update(
+            buildPersonalNightActionView(session.engine, player, { firstPick: value }),
+          );
+          return;
+        }
+        const res = session.engine.submitCupidLovers(interaction.user.id, extra, value);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        session.cupidFirstPick = null;
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        // Nhắn riêng cho cặp đôi
+        for (const id of [extra, value]) {
+          const partnerId = id === extra ? value : extra;
+          const partnerName = session.engine.getPlayer(partnerId)?.displayName ?? partnerId;
+          session.engine.roleNotifications.push({
+            playerId: id,
+            message: `Bạn đã được Thần tình yêu ghép đôi với **${partnerName}**. Nếu 1 người chết, người kia chết theo.`,
+          });
+        }
+        await this.flushNotifications(guild, session);
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
+        return;
+      }
+
+      if (action === 'act_hoodlum') {
+        if (!extra || extra === 'first') {
+          session.hoodlumFirstPick = value;
+          await interaction.update(
+            buildPersonalNightActionView(session.engine, player, { firstPick: value }),
+          );
+          return;
+        }
+        const res = session.engine.submitHoodlum(interaction.user.id, extra, value);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        session.hoodlumFirstPick = null;
+        await interaction.update(buildPersonalNightActionView(session.engine, player));
+        if (session.engine.isNightMainComplete()) await this.finishNightMain(guild, session);
         return;
       }
 
       if (action === 'witch_poison') {
-        const witch = session.engine.getAliveByRole('witch')[0];
-        if (!witch || witch.id !== interaction.user.id) {
+        if (player.role !== 'witch') {
           await interaction.reply({
             content: 'Chỉ Phù thủy còn sống mới thao tác được.',
             flags: MessageFlags.Ephemeral,
@@ -521,14 +764,11 @@ export class OnlineController {
           return;
         }
         session.witchDraftPoisonId = value === '__none__' ? null : value;
-        const endsAt = session.engine.phaseEndsAt ?? Date.now();
         await interaction.update(
-          buildWitchNightPrompt(
-            session.engine,
-            endsAt,
-            session.witchDraftHeal,
-            session.witchDraftPoisonId,
-          ),
+          buildPersonalNightActionView(session.engine, player, {
+            witchHeal: session.witchDraftHeal,
+            witchPoison: session.witchDraftPoisonId,
+          }),
         );
         return;
       }
@@ -541,7 +781,7 @@ export class OnlineController {
           return;
         }
         await interaction.deferUpdate();
-        await this.afterHunterShot(guild, session, res.data!.victimId);
+        await this.afterHunterShot(guild, session, res.data!.victimIds);
         return;
       }
 
@@ -584,22 +824,31 @@ export class OnlineController {
       }
     }
 
-    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'night');
+    // Tự động tạo Thread riêng trong #san-lang để không làm loạn kênh
+    const thread = await createMatchThread(
+      session.arena.village,
+      `Ván Ma Sói - ${formatClockTag()}`,
+    );
+    session.matchThread = thread;
+    session.matchChannel = thread ?? session.arena.village;
 
-    // Gửi DM bí mật cho từng người chơi (nếu mở DM)
+    // Tự động kéo mọi người chơi đã đăng ký đang ở Voice khác về Phòng Voice Chính
+    const moved = await gatherPlayersToMainVoice(guild, session.arena, session.engine.players);
+    if (moved > 0) {
+      await session.matchChannel
+        .send({ content: `Đã tự động di chuyển **${moved}** người chơi vào <#${session.arena.mainVoice.id}>.` })
+        .catch(() => undefined);
+    }
+
+    // Gửi DM vai trò màu sắc theo từng phe
     await Promise.all(
       session.engine.players.map(async (p) => {
         if (!p.role) return;
         try {
           const user = await guild.client.users.fetch(p.id);
-          const role = getRole(p.role);
-          const embed = new EmbedBuilder()
-            .setColor(role.faction === 'werewolf' ? COLORS.WOLF_WIN : COLORS.VILLAGE_WIN)
-            .setTitle(`Vai trò của bạn: ${role.name}`)
-            .setDescription(`${role.abilityDesc}\n\nTheo dõi diễn biến tại <#${session.arena.village.id}>.`);
-          await user.send({ embeds: [embed] });
+          await user.send({ embeds: [buildPersonalRoleCard(session.engine, p)] });
         } catch {
-          // Người chơi khóa DM vẫn thấy vai qua phòng chức năng riêng
+          // Người chơi khóa DM vẫn bấm được nút [Xem vai bí mật] trong Thread
         }
       }),
     );
@@ -611,52 +860,26 @@ export class OnlineController {
   private async beginNightPhase(guild: Guild, session: OnlineSession): Promise<void> {
     session.witchDraftHeal = false;
     session.witchDraftPoisonId = null;
+    session.cupidFirstPick = null;
+    session.hoodlumFirstPick = null;
 
-    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'night');
+    await this.flushNotifications(guild, session);
+    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'night', {
+      round: session.engine.round,
+    });
     await muteAllAliveForNight(guild, session.engine.players);
 
     const endsAt = this.schedule(session, this.timers.nightMainSec, () =>
       this.finishNightMain(guild, session),
     );
 
-    await session.arena.village.send(buildNightStartedPublicView(session.engine, endsAt));
+    await session.matchChannel.send(buildNightStartedPublicView(session.engine, endsAt));
 
-    const prompts: Promise<void>[] = [];
-
-    if (session.engine.getAliveByRole('werewolf').length > 0) {
-      prompts.push(
-        session.arena.privateChannels['hang-soi']
-          .send(buildWolfNightPrompt(session.engine, endsAt))
-          .then((m) => {
-            session.wolfPromptMessage = m;
-          })
-          .catch(() => undefined),
-      );
+    if (session.engine.getAliveWolves().length > 0) {
+      session.wolfPromptMessage = await session.arena.wolves
+        .send(buildWolfNightPrompt(session.engine, endsAt))
+        .catch(() => null);
     }
-
-    if (session.engine.getAliveByRole('guard').length > 0) {
-      prompts.push(
-        session.arena.privateChannels['nha-bao-ve']
-          .send(buildGuardNightPrompt(session.engine, endsAt))
-          .then((m) => {
-            session.guardPromptMessage = m;
-          })
-          .catch(() => undefined),
-      );
-    }
-
-    if (session.engine.getAliveByRole('seer').length > 0) {
-      prompts.push(
-        session.arena.privateChannels['nha-tien-tri']
-          .send(buildSeerNightPrompt(session.engine, endsAt))
-          .then((m) => {
-            session.seerPromptMessage = m;
-          })
-          .catch(() => undefined),
-      );
-    }
-
-    await Promise.all(prompts);
   }
 
   private async finishNightMain(guild: Guild, session: OnlineSession): Promise<void> {
@@ -669,13 +892,22 @@ export class OnlineController {
         if (session.engine.phase !== 'NIGHT_WITCH') return;
         await this.resolveAndAdvanceFromNight(guild, session);
       });
-      try {
-        session.witchPromptMessage = await session.arena.privateChannels['nha-phu-thuy'].send(
-          buildWitchNightPrompt(session.engine, endsAt, false, null),
-        );
-      } catch {
-        // Bỏ qua nếu không gửi được
+      const witch = session.engine.getAliveByRole('witch')[0];
+      if (witch) {
+        try {
+          const user = await guild.client.users.fetch(witch.id);
+          await user.send({
+            content: `Đến lượt **Phù thủy** Đêm ${session.engine.round}! Hãy bấm nút **[Dùng kỹ năng đêm]** trong <#${session.matchChannel.id}>.`,
+          });
+        } catch {
+          // Ignore DM error
+        }
       }
+      await session.matchChannel
+        .send({
+          content: `Đang chờ **Phù thủy** hành động (bấm **[Dùng kỹ năng đêm]** ở tin trên). Hạn <t:${Math.floor(endsAt / 1000)}:R>.`,
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -693,7 +925,8 @@ export class OnlineController {
     session: OnlineSession,
     resolution: NonNullable<GameEngine['lastNightResolution']>,
   ): Promise<void> {
-    await session.arena.village.send({
+    await this.flushNotifications(guild, session);
+    await session.matchChannel.send({
       embeds: [buildDawnSummaryView(session.engine, resolution)],
     });
 
@@ -710,25 +943,23 @@ export class OnlineController {
       await this.beginHunterShot(guild, session);
       return;
     }
-
     if (session.engine.phase === 'ENDED') {
       await this.finishGame(guild, session);
       return;
     }
-
     await this.beginDayDiscussion(guild, session);
   }
 
   private async beginHunterShot(guild: Guild, session: OnlineSession): Promise<void> {
-    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day');
+    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day', {
+      silencedPlayerId: session.engine.silencedPlayerId,
+    });
     const endsAt = this.schedule(session, this.timers.hunterShotSec, async () => {
       if (session.engine.phase !== 'HUNTER_SHOT' || !session.engine.hunterPendingId) return;
       const res = session.engine.submitHunterShot(session.engine.hunterPendingId, null);
-      if (res.ok) {
-        await this.afterHunterShot(guild, session, null);
-      }
+      if (res.ok) await this.afterHunterShot(guild, session, []);
     });
-    session.activeVillageMessage = await session.arena.village.send(
+    session.activeVillageMessage = await session.matchChannel.send(
       buildHunterShotView(session.engine, endsAt),
     );
   }
@@ -736,45 +967,54 @@ export class OnlineController {
   private async afterHunterShot(
     guild: Guild,
     session: OnlineSession,
-    victimId: string | null,
+    victimIds: readonly string[],
   ): Promise<void> {
     this.store.clearOnlineTimer(session);
     await this.disableActiveMessage(session);
 
-    if (victimId) {
-      const victim = session.engine.getPlayer(victimId);
-      const roleSuffix =
-        session.engine.roleConfig.revealRoleOnDeath && victim?.role
-          ? ` (${formatRoleName(victim.role)})`
-          : '';
-      await session.arena.village.send({
-        content: `Thợ săn đã nổ súng hạ gục **${victim?.displayName ?? victimId}**${roleSuffix}.`,
+    if (victimIds.length > 0) {
+      const names = victimIds.map((id) => {
+        const v = session.engine.getPlayer(id);
+        const roleSuffix =
+          session.engine.roleConfig.revealRoleOnDeath && v?.role
+            ? ` (${formatFactionDot(v.role)} ${formatRoleName(v.role)})`
+            : '';
+        return `**${v?.displayName ?? id}**${roleSuffix}`;
       });
-      await moveToGraveyard(guild, session.arena, [victimId]);
+      await session.matchChannel.send({
+        content: `Thợ săn đã nổ súng kéo theo: ${names.join(', ')}.`,
+      });
+      await moveToGraveyard(guild, session.arena, victimIds);
       await session.arena.graveyardText
-        .send({ embeds: [buildGraveyardWelcomeEmbed([victim?.displayName ?? victimId])] })
+        .send({ embeds: [buildGraveyardWelcomeEmbed(victimIds.map((id) => session.engine.getPlayer(id)?.displayName ?? id))] })
         .catch(() => undefined);
     } else {
-      await session.arena.village.send({ content: 'Thợ săn chọn không bắn ai trước khi rời đi.' });
+      await session.matchChannel.send({ content: 'Thợ săn chọn không bắn ai trước khi rời đi.' });
     }
 
-    if (session.engine.phase === 'ENDED') {
+    if (session.engine.phase === 'HUNTER_SHOT') {
+      await this.beginHunterShot(guild, session);
+    } else if (session.engine.phase === 'ENDED') {
       await this.finishGame(guild, session);
     } else if (session.engine.phase === 'NIGHT_MAIN') {
       await this.beginNightPhase(guild, session);
+    } else if (session.engine.phase === 'DAY_NOMINATION') {
+      await this.beginNomination(guild, session);
     } else {
       await this.beginDayDiscussion(guild, session);
     }
   }
 
   private async beginDayDiscussion(guild: Guild, session: OnlineSession): Promise<void> {
-    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day');
-    await unmuteAliveForDay(guild, session.engine.players);
+    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day', {
+      silencedPlayerId: session.engine.silencedPlayerId,
+    });
+    await unmuteAliveForDay(guild, session.engine.players, session.engine.silencedPlayerId);
 
     const endsAt = this.schedule(session, this.timers.dayDiscussionSec, () =>
       this.beginNomination(guild, session),
     );
-    session.activeVillageMessage = await session.arena.village.send(
+    session.activeVillageMessage = await session.matchChannel.send(
       buildDayDiscussionView(session.engine, endsAt),
     );
   }
@@ -787,7 +1027,7 @@ export class OnlineController {
     const endsAt = this.schedule(session, this.timers.nominationSec, () =>
       this.finishNomination(guild, session),
     );
-    session.activeVillageMessage = await session.arena.village.send(
+    session.activeVillageMessage = await session.matchChannel.send(
       buildNominationView(session.engine, endsAt),
     );
   }
@@ -799,24 +1039,20 @@ export class OnlineController {
 
     const summary = session.engine.finalizeNomination();
     if (!summary.accusedId) {
-      await session.arena.village.send({ embeds: [buildNominationSkippedEmbed(summary)] });
+      await session.matchChannel.send({ embeds: [buildNominationSkippedEmbed(summary)] });
       await this.beginNightPhase(guild, session);
       return;
     }
 
-    await applyPhasePermissions(
-      session.arena,
-      this.botId,
-      session.engine.players,
-      'defense',
-      summary.accusedId,
-    );
+    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'defense', {
+      accusedId: summary.accusedId,
+    });
     await applyDefenseVoice(guild, session.engine.players, summary.accusedId);
 
     const endsAt = this.schedule(session, this.timers.defenseSec, () =>
       this.beginJudgement(guild, session),
     );
-    session.activeVillageMessage = await session.arena.village.send(
+    session.activeVillageMessage = await session.matchChannel.send(
       buildDefenseView(session.engine, endsAt),
     );
   }
@@ -826,14 +1062,16 @@ export class OnlineController {
     this.store.clearOnlineTimer(session);
     await this.disableActiveMessage(session);
 
-    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day');
-    await unmuteAliveForDay(guild, session.engine.players);
+    await applyPhasePermissions(session.arena, this.botId, session.engine.players, 'day', {
+      silencedPlayerId: session.engine.silencedPlayerId,
+    });
+    await unmuteAliveForDay(guild, session.engine.players, session.engine.silencedPlayerId);
 
     session.engine.startJudgement();
     const endsAt = this.schedule(session, this.timers.judgementSec, () =>
       this.finishJudgement(guild, session),
     );
-    session.activeVillageMessage = await session.arena.village.send(
+    session.activeVillageMessage = await session.matchChannel.send(
       buildJudgementView(session.engine, endsAt),
     );
   }
@@ -844,22 +1082,31 @@ export class OnlineController {
     await this.disableActiveMessage(session);
 
     const summary = session.engine.finalizeJudgement();
-    await session.arena.village.send({
+    await this.flushNotifications(guild, session);
+    await session.matchChannel.send({
       embeds: [buildJudgementResultEmbed(session.engine, summary)],
     });
 
     if (summary.lynched) {
-      await moveToGraveyard(guild, session.arena, [summary.accusedId]);
-      const name = session.engine.getPlayer(summary.accusedId)?.displayName ?? summary.accusedId;
+      const deadIds = summary.cascadeDeaths.map((d) => d.playerId);
+      await moveToGraveyard(guild, session.arena, deadIds);
       await session.arena.graveyardText
-        .send({ embeds: [buildGraveyardWelcomeEmbed([name])] })
+        .send({
+          embeds: [
+            buildGraveyardWelcomeEmbed(
+              deadIds.map((id) => session.engine.getPlayer(id)?.displayName ?? id),
+            ),
+          ],
+        })
         .catch(() => undefined);
     }
 
-    if (summary.hunterTriggeredId) {
+    if (summary.hunterTriggeredIds.length > 0) {
       await this.beginHunterShot(guild, session);
     } else if (summary.winner) {
       await this.finishGame(guild, session);
+    } else if (summary.nextLynchToday) {
+      await this.beginNomination(guild, session);
     } else {
       await this.beginNightPhase(guild, session);
     }
@@ -869,9 +1116,10 @@ export class OnlineController {
     this.store.clearOnlineTimer(session);
     await this.disableActiveMessage(session);
 
-    await session.arena.village.send(buildVictoryView(session.engine));
+    await session.matchChannel.send(buildVictoryView(session.engine));
     await resetVoiceAfterGame(guild, session.arena, session.engine.players);
     await resetArenaPermissions(session.arena, this.botId, true);
+    await archiveMatchThread(session.matchThread);
     this.store.online.delete(session.guildId);
   }
 
@@ -891,6 +1139,7 @@ export class OnlineController {
     }
     await resetVoiceAfterGame(guild, session.arena, session.engine.players);
     await resetArenaPermissions(session.arena, this.botId, true);
+    await archiveMatchThread(session.matchThread);
     this.store.online.delete(session.guildId);
   }
 }

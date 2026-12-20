@@ -9,75 +9,55 @@
 <h1 align="center">Ma Sói GM · Discord Werewolf Bot</h1>
 
 <p align="center">
-  Bot Quản trò Ma Sói độc lập bằng tiếng Việt - hỗ trợ cả <strong>Trợ lý Offline</strong> ngoài đời lẫn <strong>Quản trò Online tự động</strong> trên Discord.
+  Bot Quản trò Ma Sói độc lập bằng tiếng Việt theo bộ <strong>Ultimate Werewolf Deluxe (20 vai trò phân màu theo phe)</strong> - hỗ trợ cả <strong>Trợ lý Offline</strong> lẫn <strong>Quản trò Online tự động</strong>.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Node.js-22%2B-1E2235?style=flat-square&labelColor=1E2235&color=D49B54" alt="Node.js 22+" />
-  <img src="https://img.shields.io/badge/TypeScript-5.7-1E2235?style=flat-square&labelColor=1E2235&color=4C6B8A" alt="TypeScript 5.7" />
+  <img src="https://img.shields.io/badge/TypeScript-5.7-1E2235?style=flat-square&labelColor=1E2235&color=3B74B5" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/discord.js-v14-1E2235?style=flat-square&labelColor=1E2235&color=524A7A" alt="discord.js v14" />
-  <img src="https://img.shields.io/badge/License-MIT-1E2235?style=flat-square&labelColor=1E2235&color=3E8E68" alt="License MIT" />
+  <img src="https://img.shields.io/badge/License-MIT-1E2235?style=flat-square&labelColor=1E2235&color=9E2A2B" alt="License MIT" />
 </p>
 
----
-
-> Xem hướng dẫn đầy đủ cho người mới và Quản trò tại [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md) hoặc gõ `/help` trực tiếp trong Discord.
-
-## 1. Hai chế độ hoạt động
-
-- **Chế độ Offline (`/offline`) - Trợ lý Quản trò trực tiếp**
-  - Hỗ trợ **Bốc bài ngẫu nhiên qua bot** (mỗi người tự bấm `[Xem vai bí mật]` trên điện thoại) hoặc **Gán vai thủ công** cho bộ bài giấy thật ngoài đời.
-  - Checklist ban đêm chống nhầm lẫn theo đúng thứ tự (`Sói → Bảo vệ → Phù thủy → Tiên tri`), có nút quay lại, tự chặn Bảo vệ chọn trùng 2 đêm liên tiếp và trả ngay kết quả soi + gợi ý ra hiệu cho Quản trò.
-  - Tự động giải quyết xung đột kỹ năng đêm, sinh câu thoại mẫu buổi sáng, hỗ trợ lượt bắn Thợ săn và đồng hồ đếm ngược 3 phút thảo luận.
-
-- **Chế độ Online (`/game`) - Quản trò tự động 100% trên Discord**
-  - Tương tác hoàn toàn qua Slash Commands, Buttons, Select Menus, Modals và tin nhắn ẩn (Ephemeral) để tránh gõ sai cú pháp hoặc lộ vai.
-  - Tự động tắt/mở mic Voice theo từng pha (Ban đêm tắt toàn bộ, Ban ngày mở người sống, Biện hộ 60 giây chỉ mở riêng người bị đề cử).
-  - Bỏ phiếu 2 vòng (**Đề cử → Biện hộ 60 giây → Phán quyết `🪢 Treo cổ` / `🕊️ Tha bổng`**).
-  - Cơ chế **Nghĩa Địa**: tự chuyển người chết sang Voice `Nghĩa Địa` (mở mic nói chuyện tự do) và đặt quyền **chỉ đọc (Read-only)** trên các kênh khác để chống spoil thông tin.
+> Xem sổ tay đầy đủ cho người chơi và Quản trò tại [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md), gõ `/help` hoặc mở kênh `#phuong-phap-choi` trực tiếp trong Discord.
 
 ---
 
-## 2. Bộ vai trò (v1 - Classic Core)
+## 1. Tính năng chính
 
-| Phe | Vai trò | Chức năng |
+- **20 vai trò Ultimate Werewolf Deluxe phân màu theo phe** kèm **Điểm cân bằng** tự động và 3 bộ bài chọn nhanh (**Cơ bản / Mở rộng / Hỗn loạn**).
+- **Danh mục cố định `🐺 MA SÓI` + Phòng `#phuong-phap-choi`** (chỉ đọc, tự động hiển thị luật chơi và bảng 20 vai trò cho người mới).
+- **Thread riêng cho từng ván đấu**: Online tạo Thread trong `#san-lang`, Offline tạo Thread tại kênh gọi lệnh; hết ván tự khóa và lưu trữ (archive) để kênh chính luôn gọn gàng.
+- **Tự động gom người chơi vào Voice**: khi bắt đầu ván hoặc bấm **`[Gom vào Voice]`** (`/game gather`), bot tự kéo mọi người đã đăng ký từ kênh thoại khác về `Phòng Voice Chính`.
+- **Thao tác kín bằng Ephemeral Menu**: phe Sói bàn bạc tại `#hang-soi`; toàn bộ vai chức năng đơn bấm **`[Dùng kỹ năng đêm]`** ngay trên Thread ván đấu.
+- **Bỏ phiếu 2 vòng & Nghĩa Địa**: Đề cử -> Biện hộ 60 giây (mở mic riêng) -> Phán quyết `🪢 Treo cổ` / `🕊️ Tha bổng`; người chết chuyển sang Voice `Nghĩa Địa` và xem nhật ký riêng.
+
+---
+
+## 2. Bộ vai trò (20 vai - phân màu theo phe)
+
+| Màu & Phe | Vai trò | Điểm |
 | --- | --- | --- |
-| Phe Dân | **Dân làng** | Không có kỹ năng đêm; tham gia thảo luận và bỏ phiếu ban ngày. |
-| Phe Dân | **Tiên tri** | Mỗi đêm soi 1 người để biết thuộc phe Dân hay phe Sói. |
-| Phe Dân | **Bảo vệ** | Mỗi đêm bảo vệ 1 người khỏi bị Sói cắn (không trùng 2 đêm liên tiếp). |
-| Phe Dân | **Phù thủy** | Sở hữu 1 bình cứu nạn nhân của Sói và 1 bình độc (xuyên Bảo vệ). |
-| Phe Dân | **Thợ săn** | Khi bị loại khỏi ván đấu, được quyền kéo theo 1 người chơi khác chết cùng. |
-| Phe Sói | **Sói** | Thức dậy cùng đồng đội vào ban đêm để bàn bạc và thống nhất cắn 1 người. |
+| 🔵 **Phe Dân (Xanh dương)** | Dân làng (`+1`), Tiên tri (`+7`), Tiên tri tập sự (`+4`), Bảo vệ (`+3`), Phù thủy (`+4`), Thợ săn (`+3`), Tu sĩ (`+3`), Nhân bản (`-2`), Người bệnh (`+3`), Người phù phép (`+1`), Thám tử (`+3`), Kẻ phá rối (`-3`), Thần tình yêu (`-3`), Say rượu (`+4`) | Tổng dương = lợi Dân |
+| 🔴 **Phe Sói (Đỏ)** | Sói (`-6`), Nanh sói (`-5`), Sói tuyết (`-4`), Bị nguyền (`-3`) | Tổng âm = lợi Sói |
+| 🟤 **Phe thứ 3 (Nâu)** | Kẻ chán đời / Tanner (`-2`) - thắng ngay khi bị giết | Độc lập |
+| 🟣 **Phe thứ 3 (Đỏ rượu)** | Du côn / Hoodlum (`0`) - thắng kèm khi còn sống và 2 mục tiêu đã chết | Độc lập |
 
-Hệ thống vai được thiết kế dạng module trong [src/engine/roles.ts](src/engine/roles.ts) để dễ dàng bổ sung Cupid, Bán sói, Sói trắng, Thổi sáo ở phiên bản v2.
+Xem chi tiết kỹ năng từng vai trong [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md).
 
 ---
 
-## 3. Cơ cấu kênh cố định & Luồng ván đấu
+## 3. Cơ cấu kênh cố định (`🐺 MA SÓI`)
 
-Bot sử dụng **1 Category cố định (`🐺 MA SÓI`)** và chỉ thay đổi `Permission Overwrites` thay vì tạo/xóa kênh mỗi ván, giúp tránh giới hạn API (Rate Limit 429) của Discord:
-
-| Kênh | Loại | Quyền hạn & vai trò |
+| Kênh | Loại | Chức năng |
 | --- | --- | --- |
-| `#sanh-cho` | Text | Tạo sảnh `/game create`, hiển thị người chơi, nút `[Tham gia]` và `[Bắt đầu]`. |
-| `#san-lang` | Text | Thông báo ngày/đêm, đếm giờ, bỏ phiếu công khai; khóa chat ban đêm, người chết chỉ đọc. |
-| `#hang-soi` | Text | Phòng riêng phe Sói bàn bạc và thống nhất nạn nhân. |
-| `#nha-tien-tri` · `#nha-bao-ve` · `#nha-phu-thuy` | Text | Phòng thao tác bí mật ban đêm của từng vai đặc biệt. |
-| `Phòng Voice Chính` | Voice | Voice thảo luận chung; bot tự động Server Mute / Unmute theo từng pha. |
-| `#nghia-dia` · `Nghĩa Địa` | Text + Voice | Khu vực riêng cho người đã chết trao đổi tự do. |
-
-```mermaid
-flowchart LR
-    A["Sảnh chờ<br/>#sanh-cho"] --> B["Chia vai & Cấp quyền"]
-    B --> C["Ban đêm<br/>Mute Voice"]
-    C --> D["Giải quyết kỹ năng"]
-    D --> E["Ban ngày<br/>Unmute · 3 phút"]
-    E --> F["Đề cử"]
-    F --> G["Biện hộ<br/>60 giây"]
-    G --> H["Phán quyết<br/>Treo cổ / Tha bổng"]
-    H --> I["Nghĩa Địa"]
-    I --> C
-```
+| `#phuong-phap-choi` | Text (Read-only) | Sổ tay luật chơi và danh sách 20 vai trò phân màu cố định. |
+| `#sanh-cho` | Text | Tạo phòng `/game create`, chọn bộ bài, bật/tắt vai, gom Voice. |
+| `#san-lang` | Text | Nơi chứa **Thread riêng** của từng ván đấu. |
+| `#hang-soi` | Text | Phòng riêng của phe Sói vào ban đêm (chỉ Sói sống được nhắn). |
+| `#nghia-dia` | Text | Chat tự do cho người đã chết. |
+| `Phòng Voice Chính` | Voice | Voice chung; bot tự kéo người đã đăng ký vào và quản lý mic. |
+| `Nghĩa Địa` | Voice | Voice riêng cho người đã chết nói chuyện tự do. |
 
 ---
 
@@ -85,28 +65,18 @@ flowchart LR
 
 ### Yêu cầu
 - Node.js `>= 22`
-- Ứng dụng & Bot Token tạo tại [Discord Developer Portal](https://discord.com/developers/applications)
-- Bật **Server Members Intent** trong mục **Bot → Privileged Gateway Intents**
-- Cấp quyền khi mời Bot qua **OAuth2 → URL Generator** (scopes: `bot`, `applications.commands`):
-  - `Manage Channels`, `Manage Roles`, `Mute Members`, `Move Members`
-  - `View Channels`, `Send Messages`, `Embed Links`, `Read Message History`, `Manage Messages`
-
-### Cấu hình `.env`
-
-```env
-DISCORD_TOKEN=your_bot_token_here
-CLIENT_ID=your_application_client_id_here
-DEV_GUILD_ID=
-```
-
-> `DEV_GUILD_ID` là tùy chọn: điền ID máy chủ test để lệnh `/` hiển thị ngay lập tức; để trống để đăng ký toàn cầu (Global).
+- Bật **Server Members Intent** (*Ý định thành viên máy chủ*) trong **Bot -> Privileged Gateway Intents**.
+- Quyền khi mời bot (`scopes`: `bot`, `applications.commands`):
+  - Chung: `Quản Lý Vai Trò`, `Quản Lý Kênh`, `Xem Các Kênh`
+  - Văn bản: `Gửi Tin Nhắn`, `Quản Lý Tin Nhắn`, `Nhúng Liên Kết`, `Xem Lịch Sử Tin Nhắn`, `Tạo Chủ Đề Công Khai`, `Gửi Tin Nhắn Trong Chủ Đề`, `Quản Lý Chủ Đề`
+  - Giọng nói: `Kết Nối`, `Nói`, `Tắt Tiếng Thành Viên`, `Di Chuyển Thành Viên`
 
 ### Chạy bot
 
 ```bash
 npm install
 cp .env.example .env
-# Điền DISCORD_TOKEN, CLIENT_ID (và tùy chọn DEV_GUILD_ID)
+# Điền DISCORD_TOKEN, CLIENT_ID (và tùy chọn DEV_GUILD_ID để đăng ký lệnh tức thì)
 npm run deploy
 npm run build
 npm start
@@ -126,16 +96,17 @@ npm test           # Chạy bộ unit test (node:test)
 
 | Lệnh | Mô tả |
 | --- | --- |
-| `/help` | Mở bảng hướng dẫn tương tác (Tổng quan, Vai trò & Luật, Online, Offline). |
-| `/offline start` | Mở bàn chơi công khai và Bảng điều khiển ẩn cho Quản trò. |
-| `/offline panel` | Mở lại Bảng điều khiển Quản trò. |
-| `/offline cancel` | Kết thúc phiên Trợ lý Offline hiện tại. |
-| `/game setup` | Khởi tạo hoặc kiểm tra khu vực kênh `🐺 MA SÓI`. |
-| `/game create` | Tạo sảnh chờ ván Ma Sói Online mới. |
-| `/game start` | Bắt đầu ván đấu trong sảnh chờ hiện tại. |
+| `/help` | Mở hướng dẫn tương tác (Tổng quan, Phe Dân, Sói & Phe thứ 3, Online & Offline). |
+| `/game setup` | Tạo danh mục `🐺 MA SÓI` và tự điền phòng `#phuong-phap-choi`. |
+| `/game create` | Tạo sảnh chờ ván Online mới tại `#sanh-cho`. |
+| `/game start` | Bắt đầu ván đấu, gom Voice và tạo Thread riêng. |
+| `/game gather` | Kéo toàn bộ người đã đăng ký từ kênh thoại khác vào `Phòng Voice Chính`. |
 | `/game status` | Xem trạng thái ván đấu đang chạy. |
-| `/game roles` | Xem danh sách và kỹ năng các vai trò. |
-| `/game cancel` | Hủy ván đấu và đặt lại quyền các kênh. |
+| `/game roles` | Xem nhanh danh sách 20 vai trò theo màu phe. |
+| `/game cancel` | Hủy ván đấu, đóng Thread và đặt lại quyền kênh. |
+| `/offline start` | Mở Thread riêng và Bảng điều khiển Quản trò Offline. |
+| `/offline panel` | Mở lại Bảng điều khiển Quản trò. |
+| `/offline cancel` | Kết thúc phiên Trợ lý Offline và lưu trữ Thread. |
 
 ---
 
@@ -145,18 +116,18 @@ npm test           # Chạy bộ unit test (node:test)
 assets/               # Biểu tượng (bot-icon.png) và biểu ngữ (banner.png)
 docs/                 # Sổ tay hướng dẫn người chơi chi tiết
 src/
-├── config.ts         # Nạp biến môi trường và cấu hình thời gian từng pha
+├── config.ts         # Nạp biến môi trường và thời gian từng pha
 ├── deploy-commands.ts
 ├── index.ts          # Khởi tạo client và bắt sự kiện Discord
-├── commands/         # Định nghĩa Slash Commands (/game, /offline)
-├── engine/           # State Machine & Rule Engine thuần TypeScript
-├── ui/               # Bảng màu chạng vạng, Embed, Buttons, Select Menus, Modals
-└── discord/          # Quản lý kênh cố định, Voice, mutex và Controllers
-tests/                # Unit tests (balancer, resolver, gameEngine, offlineEngine)
+├── commands/         # Slash Commands (/game, /offline, /help)
+├── engine/           # State Machine & Rule Engine 20 vai (thuần TypeScript)
+├── ui/               # Màu phe, Embed, Buttons, Select Menus, Modals
+└── discord/          # Quản lý danh mục, Thread, Voice gather và Controllers
+tests/                # Unit tests cho balancer, resolver, gameEngine, offlineEngine
 ```
 
 ---
 
 ## 7. Giấy phép
 
-Dự án được phát hành theo giấy phép **MIT License**. Bạn hoàn toàn tự do sao chép, chỉnh sửa, phân phối và sử dụng lại mã nguồn (kể cả thương mại), với điều kiện **bắt buộc giữ nguyên thông báo bản quyền / ghi nguồn tác giả** (`Đặng Thái Minh Vũ · @ecotelVudtm`) theo nội dung trong tệp [LICENSE](LICENSE).
+Dự án được phát hành theo giấy phép **MIT License**. Bạn tự do sao chép, chỉnh sửa, phân phối và sử dụng lại mã nguồn (kể cả thương mại), với điều kiện **bắt buộc giữ nguyên thông báo bản quyền / ghi nguồn tác giả** (`Đặng Thái Minh Vũ · @ecotelVudtm`) theo nội dung trong tệp [LICENSE](LICENSE).

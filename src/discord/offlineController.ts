@@ -1,16 +1,18 @@
 import {
+  ChannelType,
   MessageFlags,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Guild,
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
+  type TextChannel,
   type UserSelectMenuInteraction,
 } from 'discord.js';
 import type { TimerConfig } from '../config.js';
 import { OfflineEngine } from '../engine/offlineEngine.js';
-import type { OptionalSpecialRole } from '../engine/roles.js';
-import type { RoleId } from '../engine/types.js';
+import type { DeckPreset, OptionalRoleId, RoleId } from '../engine/types.js';
+import { archiveMatchThread, createMatchThread } from './channelManager.js';
 import type { OfflineSession, SessionStore } from './sessionStore.js';
 import {
   buildManualNamesModal,
@@ -19,6 +21,13 @@ import {
   buildOfflineRemoveSelect,
   buildOfflineRoleCard,
 } from '../ui/offlineViews.js';
+
+function formatClockTag(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
 
 export class OfflineController {
   constructor(
@@ -79,9 +88,10 @@ export class OfflineController {
           // Ignore
         }
       }
+      await archiveMatchThread(session.offlineThread);
       this.store.offline.delete(guild.id);
       await interaction.reply({
-        content: 'Đã đóng phiên Trợ lý Quản trò Offline.',
+        content: 'Đã đóng phiên Trợ lý Quản trò Offline và lưu trữ Thread.',
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -110,7 +120,6 @@ export class OfflineController {
       return;
     }
 
-    // sub === 'start'
     const existing = this.store.offline.get(guild.id);
     if (existing) {
       if (existing.engine.gmId === interaction.user.id) {
@@ -128,11 +137,20 @@ export class OfflineController {
     }
 
     const engine = new OfflineEngine(guild.id, interaction.user.id);
-    const publicMessage = await interaction.channel.send(buildOfflinePublicMessage(engine));
+    const offlineThread =
+      interaction.channel.type === ChannelType.GuildText
+        ? await createMatchThread(
+            interaction.channel as TextChannel,
+            `Ma Sói Offline - ${formatClockTag()}`,
+          )
+        : null;
+    const targetChannel = offlineThread ?? interaction.channel;
+    const publicMessage = await targetChannel.send(buildOfflinePublicMessage(engine));
 
     const session: OfflineSession = {
       guildId: guild.id,
-      channelId: interaction.channel.id,
+      channelId: targetChannel.id,
+      offlineThread,
       engine,
       publicMessage,
       showRoles: false,
@@ -143,7 +161,12 @@ export class OfflineController {
     this.store.offline.set(guild.id, session);
 
     await interaction.reply({
-      ...this.renderPanel(session, 'Đã mở bàn chơi công khai. Thêm người chơi để bắt đầu.'),
+      ...this.renderPanel(
+        session,
+        offlineThread
+          ? `Đã mở bàn chơi trong Thread riêng <#${offlineThread.id}>.`
+          : 'Đã mở bàn chơi công khai. Thêm người chơi để bắt đầu.',
+      ),
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -195,10 +218,7 @@ export class OfflineController {
       }
 
       if (action === 'panel') {
-        await interaction.reply({
-          ...this.renderPanel(session),
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.reply({ ...this.renderPanel(session), flags: MessageFlags.Ephemeral });
         return;
       }
 
@@ -215,8 +235,8 @@ export class OfflineController {
         return;
       }
 
-      if (action === 'toggle' && extra) {
-        session.engine.toggleRole(extra as OptionalSpecialRole);
+      if (action === 'preset' && extra) {
+        session.engine.setPreset(extra as DeckPreset);
         await interaction.update(this.renderPanel(session));
         return;
       }
@@ -231,7 +251,7 @@ export class OfflineController {
         await interaction.update(
           this.renderPanel(
             session,
-            'Đã phát bài ngẫu nhiên! Người chơi có thể bấm [Xem vai bí mật] trên bàn chơi.',
+            'Đã phát bài ngẫu nhiên! Người chơi bấm [Xem vai bí mật] trên bàn chơi.',
           ),
         );
         return;
@@ -280,8 +300,19 @@ export class OfflineController {
       }
 
       if (action === 'n_witch_heal') {
-        const next = !session.engine.nightActions.witchHealUsed;
-        const res = session.engine.setWitchHeal(next);
+        const res = session.engine.setWitchHeal(!session.engine.nightActions.witchHealUsed);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
+      if (action === 'n_tm_toggle') {
+        const res = session.engine.setTroublemakerActivated(
+          !session.engine.nightActions.troublemakerActivated,
+        );
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
           return;
@@ -307,6 +338,9 @@ export class OfflineController {
         session.engine.enterDayOrEnd();
         await this.refreshPublicMessage(session);
         await interaction.update(this.renderPanel(session));
+        if (session.engine.phase === 'ENDED') {
+          await archiveMatchThread(session.offlineThread);
+        }
         return;
       }
 
@@ -321,7 +355,7 @@ export class OfflineController {
         this.store.clearOfflineTimer(session);
         session.engine.recordDayLynch(null);
         await this.refreshPublicMessage(session);
-        await interaction.update(this.renderPanel(session, 'Không treo cổ ai. Đã chuyển sang đêm mới.'));
+        await interaction.update(this.renderPanel(session, 'Không treo cổ ai. Đã sang đêm mới.'));
       }
     });
   }
@@ -346,7 +380,7 @@ export class OfflineController {
             });
           }
         } catch {
-          // Bỏ qua lỗi gửi thông báo
+          // Ignore
         }
       });
     }, durationSec * 1000);
@@ -403,6 +437,12 @@ export class OfflineController {
       const value = interaction.values[0];
       if (!value) return;
 
+      if (action === 'toggle_role') {
+        session.engine.toggleRole(value as OptionalRoleId);
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
       if (action === 'remove_user') {
         session.engine.removePlayer(value);
         await this.refreshPublicMessage(session);
@@ -423,15 +463,14 @@ export class OfflineController {
           return;
         }
         const nextUnassigned = session.engine.players.find((p) => !p.role);
-        if (nextUnassigned) {
-          session.manualSelectedPlayerId = nextUnassigned.id;
-        }
+        if (nextUnassigned) session.manualSelectedPlayerId = nextUnassigned.id;
         await interaction.update(this.renderPanel(session));
         return;
       }
 
+      const targetId = value === '__none__' ? null : value;
+
       if (action === 'n_wolf') {
-        const targetId = value === '__none__' ? null : value;
         const res = session.engine.setWolfTarget(targetId);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
@@ -442,7 +481,6 @@ export class OfflineController {
       }
 
       if (action === 'n_guard') {
-        const targetId = value === '__none__' ? null : value;
         const res = session.engine.setGuardTarget(targetId);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
@@ -452,8 +490,17 @@ export class OfflineController {
         return;
       }
 
+      if (action === 'n_priest') {
+        const res = session.engine.setPriestTarget(targetId);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
       if (action === 'n_witch_poison') {
-        const targetId = value === '__none__' ? null : value;
         const res = session.engine.setWitchPoison(targetId);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
@@ -464,7 +511,6 @@ export class OfflineController {
       }
 
       if (action === 'n_seer') {
-        const targetId = value === '__none__' ? null : value;
         const res = session.engine.setSeerTarget(targetId);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
@@ -474,8 +520,35 @@ export class OfflineController {
         return;
       }
 
+      if (action === 'n_pi') {
+        const res = session.engine.setPiTarget(targetId);
+        if (!res.ok) {
+          await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
+      if (action === 'n_spell') {
+        session.engine.setSpellcasterTarget(targetId);
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
+      if (action === 'n_dop') {
+        session.engine.setDoppelgangerTarget(targetId);
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
+      if (action === 'n_dire') {
+        session.engine.setDireWolfCompanion(targetId);
+        await interaction.update(this.renderPanel(session));
+        return;
+      }
+
       if (action === 'hunter') {
-        const targetId = value === '__none__' ? null : value;
         const res = session.engine.submitHunterShot(targetId);
         if (!res.ok) {
           await interaction.reply({ content: res.error!, flags: MessageFlags.Ephemeral });
@@ -483,6 +556,9 @@ export class OfflineController {
         }
         await this.refreshPublicMessage(session);
         await interaction.update(this.renderPanel(session));
+        if (session.engine.phase === 'ENDED') {
+          await archiveMatchThread(session.offlineThread);
+        }
         return;
       }
 
@@ -495,6 +571,9 @@ export class OfflineController {
         }
         await this.refreshPublicMessage(session);
         await interaction.update(this.renderPanel(session));
+        if (session.engine.phase === 'ENDED') {
+          await archiveMatchThread(session.offlineThread);
+        }
       }
     });
   }

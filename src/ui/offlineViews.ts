@@ -10,30 +10,37 @@ import {
   UserSelectMenuBuilder,
 } from 'discord.js';
 import { MIN_PLAYERS } from '../engine/balancer.js';
-import {
-  OFFLINE_NIGHT_STEPS,
-  type OfflineEngine,
-  type OfflineNightStep,
-} from '../engine/offlineEngine.js';
-import { getRole, getRoleList, OPTIONAL_SPECIAL_ROLES } from '../engine/roles.js';
-import type { PlayerState, RoleId } from '../engine/types.js';
+import type { OfflineEngine, OfflineNightStep } from '../engine/offlineEngine.js';
+import { getRole, getRoleList, OPTIONAL_ROLE_IDS } from '../engine/roles.js';
+import type { PlayerState } from '../engine/types.js';
 import {
   cid,
   COLORS,
+  formatFactionDot,
+  formatFactionLabel,
   formatPlayerRoster,
   formatRelativeTime,
   formatRoleComposition,
   formatRoleName,
   formatWinBanner,
   GLYPHS,
+  PRESET_LABELS,
   type ViewPayload,
 } from './theme.js';
 
 const STEP_LABELS: Record<OfflineNightStep, string> = {
+  cupid: 'Thần tình yêu',
+  doppelganger: 'Nhân bản',
+  hoodlum: 'Du côn',
+  dire_wolf: 'Sói tuyết',
   werewolf: 'Sói',
   guard: 'Bảo vệ',
+  priest: 'Tu sĩ',
   witch: 'Phù thủy',
   seer: 'Tiên tri',
+  pi: 'Thám tử',
+  spellcaster: 'Người phù phép',
+  troublemaker: 'Kẻ phá rối',
 };
 
 function formatPhaseLabel(engine: OfflineEngine): string {
@@ -63,7 +70,7 @@ export function buildOfflinePublicMessage(engine: OfflineEngine): ViewPayload {
     .setFooter({ text: `Quản trò điều khiển qua bảng ẩn ${GLYPHS.SEP} ${formatPhaseLabel(engine)}` });
 
   if (engine.phase === 'ENDED') {
-    const win = formatWinBanner(engine.winner);
+    const win = formatWinBanner(engine.winner, engine.hoodlumWon);
     embed
       .setColor(win.color)
       .setDescription(`**${win.title}**\n${win.subtitle}`)
@@ -84,6 +91,7 @@ export function buildOfflinePublicMessage(engine: OfflineEngine): ViewPayload {
 
     const descLines = [
       `Trạng thái: **${formatPhaseLabel(engine)}**`,
+      `Bộ bài: **${PRESET_LABELS[engine.roleConfig.preset]}**`,
       `Còn sống: **${aliveCount}/${engine.players.length}**`,
     ];
     if (engine.dealMode === 'random') {
@@ -116,7 +124,7 @@ export function buildOfflinePublicMessage(engine: OfflineEngine): ViewPayload {
       .setLabel('Mở Bảng Quản Trò')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId(`ww:help:offline:${guildId}:open`)
+      .setCustomId(`ww:help:modes:${guildId}:open`)
       .setLabel('Hướng dẫn')
       .setStyle(ButtonStyle.Secondary),
   );
@@ -132,13 +140,12 @@ export function buildOfflineRoleCard(player: PlayerState): EmbedBuilder {
       .setTitle('Chưa được gán vai')
       .setDescription('Vui lòng chờ Quản trò hoàn tất phát bài.');
   }
-  const color = role.faction === 'werewolf' ? COLORS.WOLF_WIN : COLORS.VILLAGE_WIN;
   return new EmbedBuilder()
-    .setColor(color)
-    .setTitle(`Vai trò của bạn: ${role.name}`)
+    .setColor(role.cardColor)
+    .setTitle(`Vai trò của bạn: ${role.name} (${role.englishName})`)
     .setDescription(
       [
-        `Phe: **${role.faction === 'werewolf' ? 'Phe Sói' : 'Phe Dân'}**`,
+        `Phe: ${formatFactionDot(player.role)} **${formatFactionLabel(player.role)}**`,
         `Trạng thái: **${player.alive ? 'Còn sống' : 'Đã bị loại'}**`,
         '',
         role.abilityDesc,
@@ -176,7 +183,7 @@ export function buildOfflineGmPanel(
       .setColor(COLORS.OFFLINE)
       .setTitle('Bảng Quản Trò · Thiết lập')
       .setDescription(
-        `${noticePrefix}Người chơi (${engine.players.length}):\n${formatPlayerRoster(engine.players)}\n\nCấu hình tự động:\n${formatRoleComposition(engine.players.length, engine.roleConfig)}`,
+        `${noticePrefix}Bộ bài: **${PRESET_LABELS[engine.roleConfig.preset]}**\nNgười chơi (${engine.players.length}):\n${formatPlayerRoster(engine.players)}\n\nCấu hình tự động:\n${formatRoleComposition(engine.players.length, engine.roleConfig)}`,
       )
       .setFooter({ text: `Tối thiểu ${MIN_PLAYERS} người để bắt đầu` });
 
@@ -188,26 +195,49 @@ export function buildOfflineGmPanel(
         .setMaxValues(10),
     );
 
-    const roleRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      ...OPTIONAL_SPECIAL_ROLES.map((r) => {
-        const enabled = engine.roleConfig[r];
-        return new ButtonBuilder()
-          .setCustomId(cid('off', 'toggle', guildId, r))
-          .setLabel(`${enabled ? GLYPHS.DONE : GLYPHS.DEAD} ${getRole(r).name}`)
-          .setStyle(enabled ? ButtonStyle.Success : ButtonStyle.Secondary);
-      }),
+    const roleSelect = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(cid('off', 'toggle_role', guildId))
+        .setPlaceholder('Bật / tắt nhanh từng vai trò chức năng')
+        .addOptions(
+          OPTIONAL_ROLE_IDS.slice(0, 25).map((id) => {
+            const r = getRole(id);
+            const on = engine.roleConfig.enabledRoles[id];
+            const pts = r.balancePoint >= 0 ? `+${r.balancePoint}` : `${r.balancePoint}`;
+            return {
+              label: `${on ? GLYPHS.DONE : GLYPHS.DEAD} ${r.name} (${pts})`,
+              description: r.shortDesc,
+              value: id,
+            };
+          }),
+        ),
     );
 
-    const actionRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    const presetRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(cid('off', 'preset', guildId, 'classic'))
+        .setLabel('Cơ bản')
+        .setStyle(engine.roleConfig.preset === 'classic' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(cid('off', 'preset', guildId, 'deluxe'))
+        .setLabel('Mở rộng')
+        .setStyle(engine.roleConfig.preset === 'deluxe' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(cid('off', 'preset', guildId, 'chaos'))
+        .setLabel('Hỗn loạn')
+        .setStyle(engine.roleConfig.preset === 'chaos' ? ButtonStyle.Primary : ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(cid('off', 'open_names', guildId))
-        .setLabel('Nhập tên thủ công')
+        .setLabel('Nhập tên')
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(cid('off', 'clear_one', guildId))
-        .setLabel('Xóa người chơi')
+        .setLabel('Xóa người')
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(engine.players.length === 0),
+    );
+
+    const actionRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(cid('off', 'deal_random', guildId))
         .setLabel('Bốc bài ngẫu nhiên')
@@ -220,7 +250,7 @@ export function buildOfflineGmPanel(
         .setDisabled(engine.players.length < MIN_PLAYERS),
     );
 
-    return { embeds: [embed], components: [userSelect, roleRow, actionRow] };
+    return { embeds: [embed], components: [userSelect, roleSelect, presetRow, actionRow] };
   }
 
   if (engine.phase === 'MANUAL_ASSIGN') {
@@ -234,12 +264,12 @@ export function buildOfflineGmPanel(
 
     const embed = new EmbedBuilder()
       .setColor(COLORS.OFFLINE)
-      .setTitle('Bảng Quản Trò · Gán vai thủ công')
+      .setTitle('Bảng Quản Trò · Gán vai thủ công (20 vai)')
       .setDescription(
         `${noticePrefix}Còn **${unassigned}** người chưa có vai.\n\n${engine.players
           .map((p) => {
             const active = p.id === selectedId ? GLYPHS.ACTIVE : p.role ? GLYPHS.DONE : GLYPHS.DEAD;
-            return `${active} **${p.displayName}** ${GLYPHS.SEP} ${formatRoleName(p.role)}`;
+            return `${active} **${p.displayName}** ${GLYPHS.SEP} ${formatFactionDot(p.role)} ${formatRoleName(p.role)}`;
           })
           .join('\n')}`,
       );
@@ -266,12 +296,14 @@ export function buildOfflineGmPanel(
         )
         .setDisabled(!selectedPlayer)
         .addOptions(
-          getRoleList().map((r) => ({
-            label: r.name,
-            description: r.shortDesc,
-            value: r.id,
-            default: selectedPlayer?.role === r.id,
-          })),
+          getRoleList()
+            .slice(0, 25)
+            .map((r) => ({
+              label: `${r.name} (${r.englishName})`,
+              description: r.shortDesc,
+              value: r.id,
+              default: selectedPlayer?.role === r.id,
+            })),
         ),
     );
 
@@ -291,13 +323,17 @@ export function buildOfflineGmPanel(
   }
 
   if (engine.phase === 'NIGHT_CHECKLIST') {
+    const steps = engine.getActiveNightSteps();
     const step = engine.currentStep;
-    const stepper = OFFLINE_NIGHT_STEPS.map((s, idx) => {
-      const label = `${idx + 1}. ${STEP_LABELS[s]}`;
-      if (idx === engine.currentStepIndex) return `**${GLYPHS.ACTIVE} ${label}**`;
-      if (idx < engine.currentStepIndex) return `${GLYPHS.DONE} ${label}`;
-      return label;
-    }).join(`  ${GLYPHS.SEP}  `);
+    const isLastStep = engine.currentStepIndex >= steps.length - 1;
+    const stepper = steps
+      .map((s, idx) => {
+        const label = `${idx + 1}. ${STEP_LABELS[s]}`;
+        if (idx === engine.currentStepIndex) return `**${GLYPHS.ACTIVE} ${label}**`;
+        if (idx < engine.currentStepIndex) return `${GLYPHS.DONE} ${label}`;
+        return label;
+      })
+      .join(` ${GLYPHS.SEP} `);
 
     const alive = engine.getAlivePlayers();
     const embed = new EmbedBuilder()
@@ -307,37 +343,35 @@ export function buildOfflineGmPanel(
     const components: ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[] = [];
 
     if (step === 'werewolf') {
-      const wolves = engine.getAliveByRole('werewolf');
+      const blocked = engine.wolvesBlockedTonight;
       const currentTarget = engine.nightActions.wolfTargetId
         ? engine.getPlayer(engine.nightActions.wolfTargetId)?.displayName
         : 'Chưa chọn';
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Sói** (${wolves.length} sống)\nĐọc: *"Sói ơi, thức dậy và chọn nạn nhân."*\nMục tiêu hiện tại: **${currentTarget}**`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Sói** ${blocked ? '*(Bị Người bệnh khóa cắn đêm nay)*' : ''}\nĐọc: *"Sói ơi, thức dậy và chọn nạn nhân."*\nMục tiêu hiện tại: **${currentTarget}**`,
       );
-      components.push(
-        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-          new StringSelectMenuBuilder()
-            .setCustomId(cid('off', 'n_wolf', guildId))
-            .setPlaceholder('Chọn người bị Sói cắn')
-            .addOptions([
-              { label: 'Không cắn ai', value: '__none__' },
-              ...alive.slice(0, 24).map((p) => ({
-                label: p.displayName,
-                description: formatRoleName(p.role),
-                value: p.id,
-                default: engine.nightActions.wolfTargetId === p.id,
-              })),
-            ]),
-        ),
-      );
+      if (!blocked) {
+        components.push(
+          new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(cid('off', 'n_wolf', guildId))
+              .setPlaceholder('Chọn người bị Sói cắn')
+              .addOptions([
+                { label: 'Không cắn ai', value: '__none__' },
+                ...alive.slice(0, 24).map((p) => ({
+                  label: p.displayName,
+                  description: formatRoleName(p.role),
+                  value: p.id,
+                  default: engine.nightActions.wolfTargetId === p.id,
+                })),
+              ]),
+          ),
+        );
+      }
     } else if (step === 'guard') {
-      const guards = engine.getAliveByRole('guard');
       const lastGuardName = engine.lastNightGuardTargetId
         ? engine.getPlayer(engine.lastNightGuardTargetId)?.displayName
         : null;
-      const currentTarget = engine.nightActions.guardTargetId
-        ? engine.getPlayer(engine.nightActions.guardTargetId)?.displayName
-        : 'Chưa chọn';
       const optionsList = alive
         .filter((p) => p.id !== engine.lastNightGuardTargetId)
         .slice(0, 24)
@@ -347,9 +381,8 @@ export function buildOfflineGmPanel(
           value: p.id,
           default: engine.nightActions.guardTargetId === p.id,
         }));
-
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Bảo vệ** ${guards.length === 0 ? '*(Đã chết hoặc không có trong ván - hãy giả vờ gọi để tránh lộ)*' : ''}\nĐọc: *"Bảo vệ ơi, đêm nay bạn muốn bảo vệ ai?"*\n${lastGuardName ? `Đêm trước đã bảo vệ: **${lastGuardName}** (tự ẩn khỏi danh sách)\n` : ''}Đang bảo vệ: **${currentTarget}**`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Bảo vệ**\n${lastGuardName ? `Đêm trước: **${lastGuardName}** (đã ẩn)\n` : ''}Đang bảo vệ: **${engine.nightActions.guardTargetId ? engine.getPlayer(engine.nightActions.guardTargetId)?.displayName : 'Chưa chọn'}**`,
       );
       components.push(
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -359,31 +392,39 @@ export function buildOfflineGmPanel(
             .addOptions([{ label: 'Không bảo vệ ai', value: '__none__' }, ...optionsList]),
         ),
       );
+    } else if (step === 'priest') {
+      const priest = engine.getAliveByRole('priest')[0];
+      embed.setDescription(
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Tu sĩ** ${!priest || priest.priestUsed ? '*(Đã dùng hoặc đã chết - giả vờ gọi)*' : ''}\nBan phước bất tử (chặn cả Sói lẫn Độc) trong đêm nay.`,
+      );
+      components.push(
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          new StringSelectMenuBuilder()
+            .setCustomId(cid('off', 'n_priest', guildId))
+            .setPlaceholder('Chọn người được ban phước')
+            .setDisabled(!priest || priest.priestUsed)
+            .addOptions([
+              { label: 'Không dùng đêm nay', value: '__none__' },
+              ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
+            ]),
+        ),
+      );
     } else if (step === 'witch') {
       const witch = engine.getAliveByRole('witch')[0];
       const wolfVictim = engine.nightActions.wolfTargetId
         ? engine.getPlayer(engine.nightActions.wolfTargetId)?.displayName
         : null;
-      const poisonName = engine.nightActions.witchPoisonTargetId
-        ? engine.getPlayer(engine.nightActions.witchPoisonTargetId)?.displayName
-        : 'Không dùng';
-
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Phù thủy** ${!witch ? '*(Đã chết hoặc không có trong ván - giả vờ gọi)*' : ''}\nNạn nhân bị Sói cắn: **${wolfVictim ?? 'Không có'}**\nBình cứu: **${witch?.healPotion ? (engine.nightActions.witchHealUsed ? 'Đang chọn DÙNG' : 'Còn (chưa dùng đêm nay)') : 'Đã hết'}**\nBình độc: **${witch?.poisonPotion ? poisonName : 'Đã hết'}**`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Phù thủy** ${!witch ? '*(Đã chết - giả vờ gọi)*' : ''}\nNạn nhân bị Sói cắn: **${wolfVictim ?? 'Không có'}**\nBình cứu: **${witch?.healPotion ? (engine.nightActions.witchHealUsed ? 'Đang chọn DÙNG' : 'Còn') : 'Hết'}**\nBình độc: **${witch?.poisonPotion ? (engine.nightActions.witchPoisonTargetId ? engine.getPlayer(engine.nightActions.witchPoisonTargetId)?.displayName : 'Chưa dùng') : 'Hết'}**`,
       );
-
       components.push(
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
             .setCustomId(cid('off', 'n_witch_heal', guildId))
-            .setLabel(engine.nightActions.witchHealUsed ? 'Hủy dùng bình cứu' : 'Dùng bình cứu')
-            .setStyle(
-              engine.nightActions.witchHealUsed ? ButtonStyle.Success : ButtonStyle.Secondary,
-            )
+            .setLabel(engine.nightActions.witchHealUsed ? 'Hủy bình cứu' : 'Dùng bình cứu')
+            .setStyle(engine.nightActions.witchHealUsed ? ButtonStyle.Success : ButtonStyle.Secondary)
             .setDisabled(!witch?.healPotion || !engine.nightActions.wolfTargetId),
         ),
-      );
-      components.push(
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
           new StringSelectMenuBuilder()
             .setCustomId(cid('off', 'n_witch_poison', guildId))
@@ -391,22 +432,16 @@ export function buildOfflineGmPanel(
             .setDisabled(!witch?.poisonPotion)
             .addOptions([
               { label: 'Không dùng bình độc', value: '__none__' },
-              ...alive.slice(0, 24).map((p) => ({
-                label: p.displayName,
-                description: formatRoleName(p.role),
-                value: p.id,
-                default: engine.nightActions.witchPoisonTargetId === p.id,
-              })),
+              ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
             ]),
         ),
       );
-    } else {
-      const seers = engine.getAliveByRole('seer');
+    } else if (step === 'seer') {
       const resultText = engine.lastSeerCheck
-        ? `\nKết quả: **${engine.lastSeerCheck.targetName}** → **${engine.lastSeerCheck.signalHint}**`
+        ? `\nKết quả: **${engine.lastSeerCheck.targetName}** -> **${engine.lastSeerCheck.signalHint}**`
         : '';
       embed.setDescription(
-        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Tiên tri** ${seers.length === 0 ? '*(Đã chết hoặc không có trong ván - giả vờ gọi)*' : ''}\nĐọc: *"Tiên tri ơi, đêm nay bạn muốn soi ai?"*${resultText}`,
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Tiên tri**${resultText}`,
       );
       components.push(
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -415,14 +450,83 @@ export function buildOfflineGmPanel(
             .setPlaceholder('Chọn người được soi')
             .addOptions([
               { label: 'Bỏ qua lượt soi', value: '__none__' },
-              ...alive.slice(0, 24).map((p) => ({
-                label: p.displayName,
-                value: p.id,
-                default: engine.nightActions.seerTargetId === p.id,
-              })),
+              ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
             ]),
         ),
       );
+    } else if (step === 'pi') {
+      const pi = engine.getAliveByRole('pi')[0];
+      const resultText = engine.lastPiCheck
+        ? `\nCụm (${engine.lastPiCheck.checkedNames.join(', ')}) -> **${engine.lastPiCheck.signalHint}**`
+        : '';
+      embed.setDescription(
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Thám tử (P.I.)** ${!pi || pi.piUsed ? '*(Đã dùng hoặc đã chết)*' : ''}${resultText}`,
+      );
+      components.push(
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          new StringSelectMenuBuilder()
+            .setCustomId(cid('off', 'n_pi', guildId))
+            .setPlaceholder('Chọn tâm cụm 3 người')
+            .setDisabled(!pi || pi.piUsed)
+            .addOptions([
+              { label: 'Không dùng đêm nay', value: '__none__' },
+              ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
+            ]),
+        ),
+      );
+    } else if (step === 'spellcaster') {
+      embed.setDescription(
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Người phù phép**\nChọn người bị khóa miệng không được nói ngày hôm sau.`,
+      );
+      components.push(
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          new StringSelectMenuBuilder()
+            .setCustomId(cid('off', 'n_spell', guildId))
+            .setPlaceholder('Chọn người bị khóa miệng')
+            .addOptions([
+              { label: 'Bỏ qua', value: '__none__' },
+              ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
+            ]),
+        ),
+      );
+    } else if (step === 'troublemaker') {
+      const tm = engine.getAliveByRole('troublemaker')[0];
+      embed.setDescription(
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt Kẻ phá rối** ${!tm || tm.troublemakerUsed ? '*(Đã dùng hoặc đã chết)*' : ''}\nTrạng thái: **${engine.nightActions.troublemakerActivated ? 'KÍCH HOẠT (mai treo cổ 2 người)' : 'Không kích hoạt'}**`,
+      );
+      components.push(
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId(cid('off', 'n_tm_toggle', guildId))
+            .setLabel(engine.nightActions.troublemakerActivated ? 'Hủy kích hoạt' : 'Kích hoạt treo cổ 2 người')
+            .setStyle(engine.nightActions.troublemakerActivated ? ButtonStyle.Danger : ButtonStyle.Secondary)
+            .setDisabled(!tm || tm.troublemakerUsed),
+        ),
+      );
+    } else {
+      const label = STEP_LABELS[step];
+      const targetId =
+        step === 'doppelganger'
+          ? engine.doppelgangerTargetId
+          : step === 'dire_wolf'
+            ? engine.direWolfCompanionId
+            : null;
+      embed.setDescription(
+        `${noticePrefix}${stepper}\n\n${GLYPHS.DIVIDER}\n**Lượt ${label} (Đêm 1)**\nChọn mục tiêu trực tiếp trên bàn chơi rồi bấm Tiếp theo.${targetId ? `\nĐã ghi nhận: **${engine.getPlayer(targetId)?.displayName ?? ''}**` : ''}`,
+      );
+      if (step === 'doppelganger' || step === 'dire_wolf') {
+        components.push(
+          new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(cid('off', step === 'doppelganger' ? 'n_dop' : 'n_dire', guildId))
+              .setPlaceholder(`Chọn mục tiêu cho ${label}`)
+              .addOptions([
+                { label: 'Bỏ qua', value: '__none__' },
+                ...alive.slice(0, 24).map((p) => ({ label: p.displayName, value: p.id })),
+              ]),
+          ),
+        );
+      }
     }
 
     const navRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -431,7 +535,7 @@ export function buildOfflineGmPanel(
         .setLabel('Quay lại')
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(engine.currentStepIndex === 0),
-      step === 'seer'
+      isLastStep
         ? new ButtonBuilder()
             .setCustomId(cid('off', 'n_finish', guildId))
             .setLabel('Tổng kết sáng')
@@ -464,9 +568,8 @@ export function buildOfflineGmPanel(
       .setColor(COLORS.JUDGEMENT)
       .setTitle('Lượt bắn cuối của Thợ săn')
       .setDescription(
-        `${noticePrefix}**${hunter?.displayName ?? 'Thợ săn'}** vừa bị loại khỏi ván đấu.\nHãy hỏi Thợ săn muốn kéo theo ai chết cùng.`,
+        `${noticePrefix}**${hunter?.displayName ?? 'Thợ săn'}** vừa bị loại.\nHãy hỏi Thợ săn muốn kéo theo ai chết cùng.`,
       );
-
     const row = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
       new StringSelectMenuBuilder()
         .setCustomId(cid('off', 'hunter', guildId))
@@ -495,7 +598,6 @@ export function buildOfflineGmPanel(
         name: 'Chi tiết nội bộ (chỉ Quản trò thấy)',
         value: res?.gmSummaryLines.map((l) => `${GLYPHS.SEP} ${l}`).join('\n') || 'Không có.',
       });
-
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(cid('off', 'to_day', guildId))
@@ -514,14 +616,12 @@ export function buildOfflineGmPanel(
       .setColor(COLORS.DAY)
       .setTitle(`Bảng Quản Trò · Ban ngày ${engine.round}`)
       .setDescription(`${noticePrefix}${timerText}\n\nCòn sống: **${alive.length}/${engine.players.length}**`);
-
     if (options.showRoles) {
       embed.addFields({
         name: 'Bảng vai (chỉ Quản trò thấy)',
         value: formatPlayerRoster(engine.players, { showRoles: true }),
       });
     }
-
     const selectRow = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
       new StringSelectMenuBuilder()
         .setCustomId(cid('off', 'day_lynch', guildId))
@@ -534,7 +634,6 @@ export function buildOfflineGmPanel(
           })),
         ),
     );
-
     const btnRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(cid('off', 'day_timer', guildId))
@@ -549,11 +648,10 @@ export function buildOfflineGmPanel(
         .setLabel(options.showRoles ? 'Ẩn bảng vai' : 'Xem bảng vai')
         .setStyle(ButtonStyle.Secondary),
     );
-
     return { embeds: [embed], components: [selectRow, btnRow] };
   }
 
-  const win = formatWinBanner(engine.winner);
+  const win = formatWinBanner(engine.winner, engine.hoodlumWon);
   const embed = new EmbedBuilder()
     .setColor(win.color)
     .setTitle(win.title)

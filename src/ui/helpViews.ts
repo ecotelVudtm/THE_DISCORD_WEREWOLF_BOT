@@ -1,121 +1,110 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { getRolesByFaction } from '../engine/roles.js';
 import { COLORS, GLYPHS, type ViewPayload } from './theme.js';
 
-export type HelpTab = 'overview' | 'roles' | 'online' | 'offline';
+export type HelpTab = 'overview' | 'village' | 'wolves' | 'modes';
 
 const HELP_TABS: ReadonlyArray<{ id: HelpTab; label: string }> = [
   { id: 'overview', label: 'Tổng quan' },
-  { id: 'roles', label: 'Vai trò & Luật' },
-  { id: 'online', label: 'Chế độ Online' },
-  { id: 'offline', label: 'Chế độ Offline' },
+  { id: 'village', label: 'Phe Dân (Xanh)' },
+  { id: 'wolves', label: 'Sói & Phe thứ 3' },
+  { id: 'modes', label: 'Online & Offline' },
 ];
 
 export function isHelpTab(value: string): value is HelpTab {
-  return value === 'overview' || value === 'roles' || value === 'online' || value === 'offline';
+  return value === 'overview' || value === 'village' || value === 'wolves' || value === 'modes';
+}
+
+function formatRoleLines(
+  roles: ReturnType<typeof getRolesByFaction>['village'],
+): string {
+  return roles
+    .map((r) => {
+      const pts = r.balancePoint >= 0 ? `+${r.balancePoint}` : `${r.balancePoint}`;
+      return `${GLYPHS.ACTIVE} **${r.name}** (${r.englishName} · \`${pts}\`) - ${r.abilityDesc}`;
+    })
+    .join('\n');
 }
 
 function buildEmbedForTab(tab: HelpTab): EmbedBuilder {
-  if (tab === 'roles') {
+  const grouped = getRolesByFaction();
+
+  if (tab === 'village') {
     return new EmbedBuilder()
-      .setColor(COLORS.OFFLINE)
-      .setTitle('Hướng dẫn · Vai trò & Luật giải quyết đêm')
+      .setColor(COLORS.VILLAGE_WIN)
+      .setTitle('Phe Dân (Xanh dương) - 14 vai trò')
+      .setDescription(formatRoleLines(grouped.village))
+      .setFooter({ text: 'Điểm số dương càng cao càng lợi cho Phe Dân.' });
+  }
+
+  if (tab === 'wolves') {
+    return new EmbedBuilder()
+      .setColor(COLORS.WOLF_WIN)
+      .setTitle('Phe Sói (Đỏ) & Phe thứ 3 (Nâu / Đỏ rượu)')
       .setDescription(
         [
-          '**Thứ tự hành động ban đêm:**',
-          '`1. Sói -> 2. Bảo vệ -> 3. Phù thủy -> 4. Tiên tri`',
+          '**Phe Sói (Đỏ)**',
+          formatRoleLines(grouped.werewolf),
           '',
-          '**Bộ vai trò v1 (Classic Core):**',
-          `${GLYPHS.ACTIVE} **Dân làng (Phe Dân):** Không có kỹ năng đêm; thảo luận và bỏ phiếu ban ngày.`,
-          `${GLYPHS.ACTIVE} **Tiên tri (Phe Dân):** Mỗi đêm soi 1 người để biết thuộc Phe Dân hay Phe Sói.`,
-          `${GLYPHS.ACTIVE} **Bảo vệ (Phe Dân):** Che chắn 1 người khỏi bị Sói cắn. Không được bảo vệ cùng 1 người 2 đêm liên tiếp.`,
-          `${GLYPHS.ACTIVE} **Phù thủy (Phe Dân):** Có 1 bình cứu (cứu nạn nhân bị Sói cắn) và 1 bình độc (hạ 1 người bất kỳ, xuyên Bảo vệ).`,
-          `${GLYPHS.ACTIVE} **Thợ săn (Phe Dân):** Khi bị Sói cắn, trúng độc hoặc bị treo cổ, được quyền bắn kéo theo 1 người khác.`,
-          `${GLYPHS.ACTIVE} **Sói (Phe Sói):** Thức dậy cùng đồng đội vào ban đêm để bàn bạc và thống nhất cắn 1 người.`,
+          '**Phe thứ 3 / Solo**',
+          `🟤 **Kẻ chán đời** (Tanner · \`-2\`) - ${grouped.solo[0]!.abilityDesc}`,
+          `🟣 **Du côn** (Hoodlum · \`0\`) - ${grouped.solo[1]!.abilityDesc}`,
         ].join('\n'),
       )
       .addFields({
-        name: 'Một số tình huống thường gặp',
+        name: 'Ghi chú màu sắc theo lá bài',
         value: [
-          `${GLYPHS.SEP} Sói cắn A và Bảo vệ chọn A -> **A sống**.`,
-          `${GLYPHS.SEP} Sói cắn A và Phù thủy cứu A -> **A sống** (mất bình cứu).`,
-          `${GLYPHS.SEP} Bảo vệ chọn A nhưng Phù thủy ném độc A -> **A chết** (độc xuyên Bảo vệ).`,
-          `${GLYPHS.SEP} Cả Bảo vệ lẫn Phù thủy cùng cứu A -> **A sống** (Phù thủy vẫn mất bình cứu nếu đã bấm dùng).`,
-          `${GLYPHS.SEP} Tối thiểu **4 người chơi**. Số Sói mặc định: 4-5 (1), 6-8 (2), 9-11 (3), 12-15 (4).`,
+          `🔵 **Xanh dương:** Phe Dân`,
+          `🔴 **Đỏ:** Phe Sói (Bị nguyền soi ban đầu ra Dân, bị cắn mới hóa Sói)`,
+          `🟤 **Nâu:** Kẻ chán đời (thắng riêng khi bị giết)`,
+          `🟣 **Đỏ rượu:** Du côn (thắng kèm khi còn sống và 2 mục tiêu đã chết)`,
         ].join('\n'),
       })
-      .setFooter({ text: 'Bấm các nút bên dưới để chuyển mục hướng dẫn.' });
+      .setFooter({ text: 'Điểm số âm càng sâu càng lợi cho Phe Sói.' });
   }
 
-  if (tab === 'online') {
+  if (tab === 'modes') {
     return new EmbedBuilder()
       .setColor(COLORS.DAY)
-      .setTitle('Hướng dẫn · Chế độ Online (/game)')
+      .setTitle('Cách chơi Online (/game) & Offline (/offline)')
       .setDescription(
         [
-          '**Chuẩn bị trước khi chơi:**',
-          '1. Quản trị viên gõ `/game setup` (1 lần duy nhất) để tạo khu vực `🐺 MA SÓI`.',
-          '2. Mọi người vào kênh `Phòng Voice Chính` để nói chuyện bằng mic.',
-          '3. Chủ phòng gõ `/game create` tại `#sanh-cho`, người chơi bấm `[Tham gia]`.',
-          '4. Chủ phòng chỉnh vai đặc biệt (nếu muốn) và bấm `[Bắt đầu]`.',
+          '**1. Chế độ Online (`/game`) - Tự động 100%**',
+          `${GLYPHS.ACTIVE} Toàn bộ ván đấu chạy gọn trong danh mục \`🐺 MA SÓI\`. Mỗi ván tự tạo 1 **Thread riêng trong \`#san-lang\`** để không làm loạn kênh.`,
+          `${GLYPHS.ACTIVE} Khi bấm \`[Bắt đầu]\` hoặc \`[Gom vào Voice]\`, bot tự di chuyển người đã đăng ký từ kênh thoại khác về \`Phòng Voice Chính\`.`,
+          `${GLYPHS.ACTIVE} Ban đêm bot tự tắt mic toàn bộ. Phe Sói bàn bạc tại \`#hang-soi\`; các vai đơn bấm nút \`[Dùng kỹ năng đêm]\` ngay trên Thread để thao tác kín bằng menu ẩn.`,
+          `${GLYPHS.ACTIVE} Ban ngày: thảo luận 3 phút -> Đề cử -> Biện hộ 60s (mở mic riêng) -> Phán quyết \`🪢 Treo cổ\` / \`🕊️ Tha bổng\`. Người chết tự chuyển sang Voice \`Nghĩa Địa\` và chỉ đọc ở kênh khác.`,
           '',
-          '**Trong mỗi vòng chơi:**',
-          `${GLYPHS.ACTIVE} **Nhận vai:** Bot gửi vai bí mật qua tin nhắn riêng (DM) và tự mở phòng chức năng tương ứng.`,
-          `${GLYPHS.ACTIVE} **Ban đêm:** Bot tắt mic toàn bộ người sống. Các vai vào \`#hang-soi\`, \`#nha-bao-ve\`, \`#nha-tien-tri\`, \`#nha-phu-thuy\` để chọn mục tiêu. Cả bầy Sói cùng chọn 1 người sẽ khóa mục tiêu ngay.`,
-          `${GLYPHS.ACTIVE} **Thảo luận ban ngày (3 phút):** Bot mở mic cho người còn sống. Bấm \`[Sẵn sàng bỏ phiếu]\` nếu muốn qua vòng vote sớm.`,
-          `${GLYPHS.ACTIVE} **Đề cử -> Biện hộ -> Phán quyết:** Người bị nghi nhiều nhất có **60 giây biện hộ** (chỉ mở mic riêng người đó). Sau đó cả làng bấm \`🪢 Treo cổ\` hoặc \`🕊️ Tha bổng\`.`,
-          `${GLYPHS.ACTIVE} **Nghĩa Địa:** Người đã chết được tự động chuyển xuống Voice \`Nghĩa Địa\` (mở mic nói chuyện tự do) và chỉ đọc (Read-only) ở các kênh khác để tránh lộ thông tin.`,
+          '**2. Chế độ Offline (`/offline`) - Trợ lý Quản trò ngoài đời**',
+          `${GLYPHS.ACTIVE} Gõ \`/offline start\` để bot tự tạo 1 Thread gọn gàng cho bàn chơi.`,
+          `${GLYPHS.ACTIVE} Hỗ trợ chọn bộ bài (**Cơ bản / Mở rộng / Hỗn loạn**), xem điểm cân bằng, bốc bài ngẫu nhiên qua bot hoặc gán vai bài giấy thủ công.`,
+          `${GLYPHS.ACTIVE} Checklist ban đêm tự động hiện đúng những vai có mặt trong ván (không dài dòng).`,
         ].join('\n'),
       )
-      .setFooter({ text: 'Mẹo: Hòa phiếu hoặc đa số bỏ qua sẽ sang thẳng đêm mới.' });
-  }
-
-  if (tab === 'offline') {
-    return new EmbedBuilder()
-      .setColor(COLORS.DAWN)
-      .setTitle('Hướng dẫn · Chế độ Offline (/offline)')
-      .setDescription(
-        [
-          'Dành cho nhóm bạn chơi trực tiếp ngoài đời - Quản trò dùng Discord để theo dõi không nhầm lẫn.',
-          '',
-          '**Dành cho Quản trò:**',
-          '1. Gõ `/offline start` để mở bàn chơi công khai và Bảng Quản Trò ẩn (chỉ mình Quản trò thấy).',
-          '2. Thêm người chơi bằng menu chọn thành viên Discord hoặc nút `[Nhập tên thủ công]`.',
-          '3. Chọn **1 trong 2 cách phát bài**:',
-          `   ${GLYPHS.SEP} \`[Bốc bài ngẫu nhiên]\`: Bot tự chia vai cân bằng; người chơi tự bấm \`[Xem vai bí mật]\` trên điện thoại.`,
-          `   ${GLYPHS.SEP} \`[Gán vai thủ công]\`: Dùng khi nhóm đã chia bài giấy thật ngoài đời.`,
-          '4. Ban đêm làm lần lượt theo Checklist 4 bước (`Sói -> Bảo vệ -> Phù thủy -> Tiên tri`). Với vai đã chết, hãy giả vờ gọi rồi bấm `[Tiếp theo]` để tránh lộ.',
-          '5. Bấm `[Tổng kết sáng]` để bot tự tính xung đột và sinh sẵn câu thoại mẫu đọc cho cả nhóm.',
-          '6. Ban ngày bấm `[Bật đếm giờ 3 phút]` và ghi nhận người bị treo cổ ngoài đời.',
-          '',
-          '**Dành cho người chơi:**',
-          `${GLYPHS.SEP} Nếu chơi bốc bài qua bot, chỉ cần bấm \`[Xem vai bí mật]\` trên bàn chơi công khai (tin nhắn ẩn, người khác không thấy).`,
-          `${GLYPHS.SEP} Lỡ tắt bảng điều khiển? Quản trò bấm \`[Mở Bảng Quản Trò]\` hoặc gõ \`/offline panel\`.`,
-        ].join('\n'),
-      )
-      .setFooter({ text: 'Kết thúc sớm bất cứ lúc nào bằng /offline cancel.' });
+      .setFooter({ text: 'Dùng /game cancel hoặc /offline cancel nếu cần kết thúc sớm.' });
   }
 
   return new EmbedBuilder()
     .setColor(COLORS.LOBBY)
-    .setTitle('Hướng dẫn · Ma Sói GM')
+    .setTitle('Phương pháp chơi · Ma Sói GM (Ultimate Werewolf Deluxe)')
     .setDescription(
       [
-        'Bot hỗ trợ **2 chế độ chơi** hoàn toàn bằng nút bấm và menu, hạn chế gõ lệnh:',
-        '',
-        `${GLYPHS.ACTIVE} **Chế độ Online (\`/game\`):** Bot tự quản trò 100% trên Discord (chia vai, phòng riêng, tắt/mở mic Voice, bỏ phiếu 2 vòng, Nghĩa Địa).`,
-        `${GLYPHS.ACTIVE} **Chế độ Offline (\`/offline\`):** Trợ lý cho Quản trò ngoài đời (phát bài ngẫu nhiên hoặc nhập bài giấy, checklist đêm, tính xung đột, đếm giờ 3 phút).`,
+        'Chào mừng đến với **Ma Sói GM** - hỗ trợ đầy đủ **20 vai trò** theo bộ Ultimate Werewolf Deluxe, phân màu theo phe và tự tính điểm cân bằng.',
         '',
         '**Điều kiện thắng:**',
-        `${GLYPHS.SEP} **Phe Dân thắng** khi loại hết toàn bộ Sói.`,
-        `${GLYPHS.SEP} **Phe Sói thắng** khi số Sói còn sống lớn hơn hoặc bằng số người Phe Dân còn sống.`,
+        `${GLYPHS.SEP} **Phe Dân (Xanh):** Loại hết toàn bộ bầy Sói.`,
+        `${GLYPHS.SEP} **Phe Sói (Đỏ):** Số Sói còn sống >= số người phe khác còn sống.`,
+        `${GLYPHS.SEP} **Kẻ chán đời (Nâu):** Bị treo cổ hoặc bị giết.`,
+        `${GLYPHS.SEP} **Cặp đôi khác phe:** Hai người cuối cùng còn sống.`,
+        `${GLYPHS.SEP} **Du côn (Đỏ rượu):** Thắng kèm khi hết ván mà còn sống và 2 mục tiêu đã chết.`,
         '',
         '**Lệnh nhanh:**',
-        '`/help` - Mở bảng hướng dẫn này',
-        '`/game setup` · `/game create` · `/game roles` · `/game status` · `/game cancel`',
+        '`/help` - Mở bảng hướng dẫn tương tác này',
+        '`/game setup` · `/game create` · `/game gather` · `/game roles` · `/game cancel`',
         '`/offline start` · `/offline panel` · `/offline cancel`',
       ].join('\n'),
     )
-    .setFooter({ text: 'Chọn các nút bên dưới để xem hướng dẫn chi tiết từng phần.' });
+    .setFooter({ text: 'Bấm các nút bên dưới để xem chi tiết từng phe và cách chơi.' });
 }
 
 export function buildHelpView(tab: HelpTab, scopeId: string): ViewPayload {
@@ -131,4 +120,65 @@ export function buildHelpView(tab: HelpTab, scopeId: string): ViewPayload {
     embeds: [buildEmbedForTab(tab)],
     components: [row],
   };
+}
+
+export function buildGuideChannelMessages(guildId: string): ViewPayload[] {
+  const grouped = getRolesByFaction();
+  const introEmbed = new EmbedBuilder()
+    .setColor(COLORS.NIGHT)
+    .setTitle('🐺 MA SÓI · Phương pháp chơi & Luật cơ bản')
+    .setDescription(
+      [
+        'Kênh này luôn cố định để người chơi mới xem lại luật bất cứ lúc nào.',
+        '',
+        '**Cơ cấu phòng trong danh mục:**',
+        `${GLYPHS.SEP} \`#phuong-phap-choi\` - Sổ tay luật chơi và danh sách 20 vai trò`,
+        `${GLYPHS.SEP} \`#sanh-cho\` - Tạo phòng \`/game create\`, chỉnh bộ bài và gom người vào Voice`,
+        `${GLYPHS.SEP} \`#san-lang\` - Tự tạo **Thread riêng** cho mỗi ván đấu để kênh luôn gọn`,
+        `${GLYPHS.SEP} \`#hang-soi\` - Phòng riêng của phe Sói vào ban đêm`,
+        `${GLYPHS.SEP} \`#nghia-dia\` & Voice \`Nghĩa Địa\` - Khu vực riêng cho người đã chết`,
+        `${GLYPHS.SEP} \`Phòng Voice Chính\` - Bot tự kéo người chơi đã đăng ký vào và quản lý tắt/mở mic`,
+        '',
+        '**Thứ tự hành động ban đêm:**',
+        '`Đêm 1: Thần tình yêu -> Nhân bản -> Du côn -> Sói tuyết`',
+        '`Mỗi đêm: Sói -> Bảo vệ -> Tu sĩ -> Phù thủy -> Tiên tri -> Thám tử -> Người phù phép -> Kẻ phá rối`',
+      ].join('\n'),
+    );
+
+  const villageEmbed = new EmbedBuilder()
+    .setColor(COLORS.VILLAGE_WIN)
+    .setTitle('Phe Dân (Màu xanh dương) - 14 vai trò')
+    .setDescription(formatRoleLines(grouped.village));
+
+  const wolfEmbed = new EmbedBuilder()
+    .setColor(COLORS.WOLF_WIN)
+    .setTitle('Phe Sói (Màu đỏ) - 4 vai trò')
+    .setDescription(formatRoleLines(grouped.werewolf));
+
+  const soloEmbed = new EmbedBuilder()
+    .setColor(COLORS.TANNER_WIN)
+    .setTitle('Phe thứ 3 (Màu nâu / đỏ rượu)')
+    .setDescription(
+      [
+        `🟤 **Kẻ chán đời** (Tanner · \`-2\`) - ${grouped.solo[0]!.abilityDesc}`,
+        `🟣 **Du côn** (Hoodlum · \`0\`) - ${grouped.solo[1]!.abilityDesc}`,
+      ].join('\n'),
+    )
+    .setFooter({ text: 'Mẹo: Bấm nút bên dưới để mở bảng tra cứu tương tác riêng (chỉ bạn thấy).' });
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`ww:help:overview:${guildId}:open`)
+      .setLabel('Mở hướng dẫn tương tác')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`ww:help:modes:${guildId}:open`)
+      .setLabel('Cách chơi Online / Offline')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  return [
+    { embeds: [introEmbed, villageEmbed] },
+    { embeds: [wolfEmbed, soloEmbed], components: [row] },
+  ];
 }

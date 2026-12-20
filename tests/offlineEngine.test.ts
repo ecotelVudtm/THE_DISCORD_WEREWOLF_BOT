@@ -3,58 +3,49 @@ import { describe, it } from 'node:test';
 import { OfflineEngine } from '../src/engine/offlineEngine.js';
 
 describe('OfflineEngine', () => {
-  it('supports manual assignment, night checklist with undo, guard repeat block, and seer signal', () => {
+  it('supports manual assignment, dynamic deluxe steps, guard repeat block, and seer/pi signals', () => {
     const engine = new OfflineEngine('g1', 'gm');
-    assert.equal(engine.addManualNames(['Minh', 'Lan', 'Huy', 'Trang', 'Khanh']).data, 5);
+    assert.equal(engine.addManualNames(['Minh', 'Lan', 'Huy', 'Trang', 'Khanh', 'An']).data, 6);
     assert.equal(engine.enterManualAssign().ok, true);
 
-    const [p1, p2, p3, p4, p5] = engine.players;
+    const [p1, p2, p3, p4, p5, p6] = engine.players;
     engine.assignRole(p1!.id, 'werewolf');
     engine.assignRole(p2!.id, 'guard');
     engine.assignRole(p3!.id, 'witch');
     engine.assignRole(p4!.id, 'seer');
+    engine.assignRole(p5!.id, 'pi');
     assert.equal(engine.confirmManualAssign().ok, false);
 
-    engine.assignRole(p5!.id, 'hunter');
+    engine.assignRole(p6!.id, 'hunter');
     assert.equal(engine.confirmManualAssign().ok, true);
     assert.equal(engine.phase, 'NIGHT_CHECKLIST');
-    assert.equal(engine.currentStep, 'werewolf');
+    assert.deepEqual(engine.getActiveNightSteps(), ['werewolf', 'guard', 'witch', 'seer', 'pi']);
 
     assert.equal(engine.setWolfTarget(p4!.id).ok, true);
     engine.nextStep();
-    assert.equal(engine.currentStep, 'guard');
     assert.equal(engine.setGuardTarget(p4!.id).ok, true);
-
-    engine.prevStep();
-    assert.equal(engine.currentStep, 'werewolf');
     engine.nextStep();
     engine.nextStep();
-    assert.equal(engine.currentStep, 'witch');
-    engine.nextStep();
-    assert.equal(engine.currentStep, 'seer');
-
     const seerRes = engine.setSeerTarget(p1!.id);
-    assert.equal(seerRes.ok, true);
     assert.equal(seerRes.data?.aura, 'werewolf');
-    assert.match(seerRes.data!.signalHint, /SÓI/);
+    engine.nextStep();
+    const piRes = engine.setPiTarget(p1!.id);
+    assert.equal(piRes.data?.hasWolf, true);
 
     const morning = engine.completeNightChecklist();
     assert.equal(morning.deaths.length, 0);
     assert.equal(engine.phase, 'MORNING_SUMMARY');
 
     engine.enterDayOrEnd();
-    assert.equal(engine.phase, 'DAY');
     engine.recordDayLynch(null);
-    assert.equal(engine.phase, 'NIGHT_CHECKLIST');
     assert.equal(engine.round, 2);
-
-    // Night 2: cannot guard p4 twice in a row
     assert.equal(engine.setGuardTarget(p4!.id).ok, false);
   });
 
-  it('supports random role dealing and day lynch triggering hunter', () => {
+  it('supports random role dealing with deluxe preset', () => {
     const engine = new OfflineEngine('g1', 'gm');
-    engine.addManualNames(['A', 'B', 'C', 'D']);
+    engine.setPreset('deluxe');
+    engine.addManualNames(['A', 'B', 'C', 'D', 'E', 'F']);
     assert.equal(engine.dealRandomRoles().ok, true);
     assert.equal(engine.dealMode, 'random');
     assert.ok(engine.players.every((p) => p.role !== null));

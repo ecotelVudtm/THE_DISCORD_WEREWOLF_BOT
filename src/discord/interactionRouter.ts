@@ -61,7 +61,7 @@ export async function routeInteraction(
       const parsed = parseCustomId(interaction.customId);
       if (!parsed) return;
       if (parsed.mode === 'on') {
-        await online.handleSelect(interaction, parsed.action);
+        await online.handleSelect(interaction, parsed.action, parsed.extra);
       } else if (parsed.mode === 'off') {
         await offline.handleSelect(interaction, parsed.action, parsed.extra);
       }
