@@ -1,6 +1,6 @@
 # Hướng dẫn người chơi Ma Sói GM (Ultimate Werewolf Deluxe)
 
-Bạn có thể xem hướng dẫn này ngay trong Discord bằng lệnh `/help` hoặc mở trực tiếp phòng **`#phuong-phap-choi`** trong danh mục **`🐺 MA SÓI`**.
+Bạn có thể xem hướng dẫn này ngay trong Discord bằng lệnh `/help` hoặc mở trực tiếp phòng **`#phương-pháp-chơi`** trong danh mục **`🐺 MA SÓI`**. Gõ `/role` bất cứ lúc nào khi đang chơi để xem lại vai trò, màu phe và kỹ năng của riêng mình.
 
 ---
 
@@ -65,11 +65,12 @@ Số lượng tối thiểu: **4 người chơi**. Tỷ lệ Sói mặc định:
 ## 4. Cách hoạt động của Thread, Phòng hướng dẫn & Voice
 
 - **Chỉ hoạt động gọn trong `🐺 MA SÓI`:** Bot không đụng vào các kênh chat khác của server.
-- **Phòng `#phuong-phap-choi`:** Tự động được tạo và khóa chỉ đọc khi chạy `/game setup`.
+- **Phòng `#phương-pháp-chơi`:** Tự động được tạo và khóa chỉ đọc khi chạy `/game setup`.
 - **Thread riêng cho mỗi ván:**
-  - Chế độ **Online** tự tạo Thread trong `#san-lang` (`Ván Ma Sói - HH:mm`).
+  - Chế độ **Online** tự tạo Thread trong `#sân-làng` (`Ván Ma Sói - HH:mm`).
   - Chế độ **Offline** tự tạo Thread tại kênh gọi `/offline start` (`Ma Sói Offline - HH:mm`).
   - Khi kết thúc hoặc hủy ván, bot tự khóa và lưu trữ (archive) Thread để kênh chính luôn sạch.
 - **Tự động gom Voice:** Khi bấm **`[Bắt đầu]`** hoặc **`[Gom vào Voice]`** (`/game gather`), bot tự di chuyển mọi người đã đăng ký đang ở kênh thoại khác về **`Phòng Voice Chính`**.
-- **Chơi ban đêm bằng nút bấm kín:** Phe Sói thảo luận tại `#hang-soi`; các vai đơn bấm **`[Dùng kỹ năng đêm]`** trên Thread để thao tác bằng menu ẩn (chỉ mình người chơi thấy).
+- **Cô lập người chết & tài khoản không chơi:** Khi ván đấu diễn ra, người chết và người không tham gia bị khóa chat/phản hồi ở `#sảnh-chờ`, `#sân-làng` và không thể vào hoặc nói trong `Phòng Voice Chính`.
+- **Chơi ban đêm bằng nút bấm kín:** Phe Sói thảo luận tại `#hang-sói`; các vai đơn bấm **`[Dùng kỹ năng đêm]`** trên Thread để thao tác bằng menu ẩn (chỉ mình người chơi thấy).
 - **Cơ chế Nghĩa Địa:** Người chết được tự động chuyển xuống Voice **`Nghĩa Địa`** và mở mic nói chuyện tự do; có thể bấm **`[Nhật ký (Nghĩa Địa)]`** để theo dõi toàn bộ diễn biến.

@@ -135,9 +135,17 @@ export function buildPersonalRoleCard(engine: GameEngine, player: PlayerState): 
       .setDescription('Vui lòng chờ ván đấu bắt đầu.');
   }
   const role = getRole(player.role);
+  const pts = role.balancePoint >= 0 ? `+${role.balancePoint}` : `${role.balancePoint}`;
+  const wakeTiming = role.wakesNight1Only
+    ? 'Đêm đầu tiên'
+    : role.wakesEveryNight
+      ? 'Mỗi đêm'
+      : role.id === 'hunter'
+        ? 'Khi bị loại'
+        : 'Thụ động';
   const lines = [
-    `Phe: ${formatFactionDot(player.role)} **${formatFactionLabel(player.role)}**`,
-    `Trạng thái: **${player.alive ? 'Còn sống' : 'Đã bị loại'}**`,
+    `Phe: ${formatFactionDot(player.role)} **${formatFactionLabel(player.role)}** ${GLYPHS.SEP} Điểm cân bằng: \`${pts}\``,
+    `Trạng thái: **${player.alive ? 'Còn sống' : 'Đã bị loại'}** ${GLYPHS.SEP} Thời điểm dùng kỹ năng: **${wakeTiming}**`,
     '',
     role.abilityDesc,
   ];
@@ -156,6 +164,23 @@ export function buildPersonalRoleCard(engine: GameEngine, player: PlayerState): 
   }
   if (player.role === 'troublemaker') {
     lines.push('', `Lượt phá rối: **${player.troublemakerUsed ? 'Đã dùng' : 'Còn 1 lần'}**`);
+  }
+  if (player.role === 'drunk' && engine.round < 3) {
+    lines.push('', `Tỉnh rượu vào đầu Đêm 3 (còn **${Math.max(1, 3 - engine.round)}** đêm nữa).`);
+  }
+  if (player.alive && engine.silencedPlayerId === player.id) {
+    lines.push('', '**Cảnh báo:** Hôm nay bạn đang bị Người phù phép khóa mic và chat.');
+  }
+  if (player.alive && isWolfPackMember(player) && engine.wolvesBlockedTonight) {
+    lines.push('', '**Cảnh báo:** Bầy Sói bị bỏ đói đêm nay do Người bệnh.');
+  }
+  if (
+    player.alive &&
+    player.role === 'fang_face' &&
+    engine.phase === 'NIGHT_MAIN' &&
+    !canHuntTonight(player, engine.players, engine.round)
+  ) {
+    lines.push('', '*Đêm nay bạn ngủ yên vì vẫn còn Sói khác sống sót.*');
   }
   if (engine.lovers && engine.lovers.includes(player.id)) {
     const partnerId = engine.lovers[0] === player.id ? engine.lovers[1]! : engine.lovers[0]!;
@@ -179,7 +204,7 @@ export function buildPersonalRoleCard(engine: GameEngine, player: PlayerState): 
     .setColor(role.cardColor)
     .setTitle(`Vai trò của bạn: ${role.name} (${role.englishName})`)
     .setDescription(lines.join('\n'))
-    .setFooter({ text: 'Tin nhắn ẩn - chỉ mình bạn nhìn thấy.' });
+    .setFooter({ text: 'Tin nhắn ẩn - gõ /role bất cứ lúc nào để xem lại.' });
 }
 
 export function buildNightStartedPublicView(engine: GameEngine, endsAtMs: number): ViewPayload {
@@ -194,7 +219,7 @@ export function buildNightStartedPublicView(engine: GameEngine, endsAtMs: number
     .setDescription(
       [
         `Màn đêm bao phủ ngôi làng. Voice chính đã được tắt mic.`,
-        `Phe Sói mở \`#hang-soi\`. Các vai chức năng bấm **[Dùng kỹ năng đêm]** bên dưới để thao tác bí mật.`,
+        `Phe Sói mở \`#hang-sói\`. Các vai chức năng bấm **[Dùng kỹ năng đêm]** bên dưới để thao tác bí mật.`,
         `Hạn thao tác ${formatRelativeTime(endsAtMs)}${blockedNote}`,
       ].join('\n'),
     )
@@ -629,7 +654,7 @@ export function buildPersonalNightActionView(
       .setDescription(
         engine.nightActions.direWolfSubmitted
           ? `${GLYPHS.DONE} Đã chọn bạn đồng hành: **${engine.getPlayer(engine.direWolfCompanionId ?? '')?.displayName ?? ''}**.`
-          : 'Chọn 1 người đồng hành. Nếu người đó chết, bạn sẽ chết theo. (Cắn nạn nhân ở `#hang-soi`).',
+          : 'Chọn 1 người đồng hành. Nếu người đó chết, bạn sẽ chết theo. (Cắn nạn nhân ở `#hang-sói`).',
       );
     return {
       embeds: [embed],
@@ -648,7 +673,7 @@ export function buildPersonalNightActionView(
 
   if (isWolfPackMember(player)) {
     return {
-      embeds: [roleCard.addFields({ name: 'Hành động đêm', value: 'Mở kênh `#hang-soi` để bàn bạc và chọn nạn nhân cùng bầy Sói.' })],
+      embeds: [roleCard.addFields({ name: 'Hành động đêm', value: 'Mở kênh `#hang-sói` để bàn bạc và chọn nạn nhân cùng bầy Sói.' })],
       components: [],
     };
   }
@@ -795,7 +820,14 @@ export function buildNominationView(engine: GameEngine, endsAtMs: number): ViewP
       ]),
   );
 
-  return { embeds: [embed], components: [row] };
+  const btnRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(cid('on', 'my_role', engine.guildId))
+      .setLabel('Xem vai bí mật')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  return { embeds: [embed], components: [row, btnRow] };
 }
 
 export function buildNominationSkippedEmbed(summary: NominationSummary): EmbedBuilder {
@@ -827,6 +859,10 @@ export function buildDefenseView(engine: GameEngine, endsAtMs: number): ViewPayl
     new ButtonBuilder()
       .setCustomId(cid('on', 'end_defense', engine.guildId))
       .setLabel('Kết thúc biện hộ sớm')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(cid('on', 'my_role', engine.guildId))
+      .setLabel('Xem vai bí mật')
       .setStyle(ButtonStyle.Secondary),
   );
 
@@ -866,6 +902,10 @@ export function buildJudgementView(engine: GameEngine, endsAtMs: number): ViewPa
       .setCustomId(cid('on', 'judge', engine.guildId, 'innocent'))
       .setLabel('🕊️ Tha bổng')
       .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(cid('on', 'my_role', engine.guildId))
+      .setLabel('Xem vai bí mật')
+      .setStyle(ButtonStyle.Secondary),
   );
 
   return { embeds: [embed], components: [row] };

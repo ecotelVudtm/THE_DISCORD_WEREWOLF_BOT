@@ -120,4 +120,33 @@ describe('GameEngine (20-role Deluxe)', () => {
     assert.equal(shot.data?.winner, 'village');
     assert.equal(engine.phase, 'ENDED');
   });
+
+  it('blocks dead players and non-players from voting, readying, or using night actions', () => {
+    const engine = setupEngine({
+      w1: 'werewolf',
+      s1: 'seer',
+      v1: 'villager',
+      v2: 'villager',
+    });
+    engine.getPlayer('v1')!.alive = false;
+
+    // Non-player and dead player blocked from night actions
+    assert.equal(engine.submitWolfVote('outsider', 'v2').ok, false);
+    assert.equal(engine.submitSeerInspect('v1', 'w1').ok, false);
+
+    // Day discussion, nomination, judgement
+    engine.phase = 'DAY_DISCUSSION';
+    assert.equal(engine.toggleReadyForVote('v1').ok, false);
+    assert.equal(engine.toggleReadyForVote('outsider').ok, false);
+
+    engine.startNomination();
+    assert.equal(engine.submitNominationVote('v1', 'w1').ok, false);
+    assert.equal(engine.submitNominationVote('outsider', 'w1').ok, false);
+
+    engine.accusedId = 'w1';
+    engine.startJudgement();
+    assert.equal(engine.submitJudgementVote('v1', 'guilty').ok, false);
+    assert.equal(engine.submitJudgementVote('outsider', 'guilty').ok, false);
+    assert.equal(engine.submitJudgementVote('w1', 'innocent').ok, false);
+  });
 });

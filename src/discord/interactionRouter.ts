@@ -1,7 +1,10 @@
 import { MessageFlags, type Interaction } from 'discord.js';
 import { buildHelpView, isHelpTab } from '../ui/helpViews.js';
+import { buildOfflineRoleCard } from '../ui/offlineViews.js';
+import { buildPersonalRoleCard } from '../ui/onlineViews.js';
 import type { OfflineController } from './offlineController.js';
 import type { OnlineController } from './onlineController.js';
+import type { SessionStore } from './sessionStore.js';
 
 function parseCustomId(customId: string): { mode: string; action: string; extra?: string } | null {
   if (!customId.startsWith('ww:')) return null;
@@ -17,6 +20,7 @@ export async function routeInteraction(
   interaction: Interaction,
   online: OnlineController,
   offline: OfflineController,
+  store: SessionStore,
 ): Promise<void> {
   try {
     if (interaction.isChatInputCommand()) {
@@ -24,6 +28,37 @@ export async function routeInteraction(
         await online.handleCommand(interaction);
       } else if (interaction.commandName === 'offline') {
         await offline.handleCommand(interaction);
+      } else if (interaction.commandName === 'role') {
+        const guildId = interaction.guildId;
+        if (!guildId) {
+          await interaction.reply({
+            content: 'Lệnh `/role` chỉ dùng được trong máy chủ Discord.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        const onlineSession = store.online.get(guildId);
+        const onlinePlayer = onlineSession?.engine.getPlayer(interaction.user.id);
+        if (onlineSession && onlinePlayer) {
+          await interaction.reply({
+            embeds: [buildPersonalRoleCard(onlineSession.engine, onlinePlayer)],
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        const offlineSession = store.offline.get(guildId);
+        const offlinePlayer = offlineSession?.engine.getPlayer(interaction.user.id);
+        if (offlineSession && offlinePlayer) {
+          await interaction.reply({
+            embeds: [buildOfflineRoleCard(offlinePlayer, offlineSession.engine)],
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        await interaction.reply({
+          content: 'Bạn hiện không tham gia ván Ma Sói nào đang chạy. Hãy vào `#sảnh-chờ` (`/game create`) hoặc `/offline start`.',
+          flags: MessageFlags.Ephemeral,
+        });
       } else if (interaction.commandName === 'help') {
         const requested = interaction.options.getString('muc') ?? 'overview';
         const tab = isHelpTab(requested) ? requested : 'overview';

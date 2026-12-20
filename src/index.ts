@@ -31,7 +31,7 @@ client.once(Events.ClientReady, (readyClient) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!onlineController) return;
-  await routeInteraction(interaction, onlineController, offlineController);
+  await routeInteraction(interaction, onlineController, offlineController, store);
 });
 
 client.on(Events.VoiceStateUpdate, async (_oldState, newState) => {

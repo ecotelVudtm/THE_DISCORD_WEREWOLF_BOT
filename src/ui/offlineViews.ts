@@ -132,7 +132,7 @@ export function buildOfflinePublicMessage(engine: OfflineEngine): ViewPayload {
   return { embeds: [embed], components: [row] };
 }
 
-export function buildOfflineRoleCard(player: PlayerState): EmbedBuilder {
+export function buildOfflineRoleCard(player: PlayerState, engine?: OfflineEngine): EmbedBuilder {
   const role = player.role ? getRole(player.role) : null;
   if (!role) {
     return new EmbedBuilder()
@@ -140,18 +140,31 @@ export function buildOfflineRoleCard(player: PlayerState): EmbedBuilder {
       .setTitle('Chưa được gán vai')
       .setDescription('Vui lòng chờ Quản trò hoàn tất phát bài.');
   }
+  const pts = role.balancePoint >= 0 ? `+${role.balancePoint}` : `${role.balancePoint}`;
+  const wakeTiming = role.wakesNight1Only
+    ? 'Đêm đầu tiên'
+    : role.wakesEveryNight
+      ? 'Mỗi đêm'
+      : role.id === 'hunter'
+        ? 'Khi bị loại'
+        : 'Thụ động';
+  const lines = [
+    `Phe: ${formatFactionDot(player.role)} **${formatFactionLabel(player.role)}** ${GLYPHS.SEP} Điểm: \`${pts}\``,
+    `Trạng thái: **${player.alive ? 'Còn sống' : 'Đã bị loại'}** ${GLYPHS.SEP} Thời điểm: **${wakeTiming}**`,
+    '',
+    role.abilityDesc,
+  ];
+  if (player.role === 'witch') {
+    lines.push('', `Bình cứu: **${player.healPotion ? 'Còn' : 'Hết'}** ${GLYPHS.SEP} Bình độc: **${player.poisonPotion ? 'Còn' : 'Hết'}**`);
+  }
+  if (player.role === 'drunk' && engine && engine.round < 3) {
+    lines.push('', `Tỉnh rượu vào đầu Đêm 3 (còn **${Math.max(1, 3 - engine.round)}** đêm nữa).`);
+  }
   return new EmbedBuilder()
     .setColor(role.cardColor)
     .setTitle(`Vai trò của bạn: ${role.name} (${role.englishName})`)
-    .setDescription(
-      [
-        `Phe: ${formatFactionDot(player.role)} **${formatFactionLabel(player.role)}**`,
-        `Trạng thái: **${player.alive ? 'Còn sống' : 'Đã bị loại'}**`,
-        '',
-        role.abilityDesc,
-      ].join('\n'),
-    )
-    .setFooter({ text: 'Tin nhắn này chỉ mình bạn nhìn thấy.' });
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: 'Tin nhắn ẩn - gõ /role bất cứ lúc nào để xem lại.' });
 }
 
 export function buildManualNamesModal(guildId: string): ModalBuilder {

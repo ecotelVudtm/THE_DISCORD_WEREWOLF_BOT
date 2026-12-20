@@ -203,7 +203,7 @@ export class OfflineController {
           return;
         }
         await interaction.reply({
-          embeds: [buildOfflineRoleCard(player)],
+          embeds: [buildOfflineRoleCard(player, session.engine)],
           flags: MessageFlags.Ephemeral,
         });
         return;

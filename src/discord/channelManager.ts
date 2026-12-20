@@ -17,6 +17,16 @@ import { buildGuideChannelMessages } from '../ui/helpViews.js';
 export const CATEGORY_NAME = '🐺 MA SÓI';
 
 export const CHANNEL_NAMES = {
+  guide: 'phương-pháp-chơi',
+  lobby: 'sảnh-chờ',
+  village: 'sân-làng',
+  wolves: 'hang-sói',
+  graveyardText: 'nghĩa-địa',
+  mainVoice: 'Phòng Voice Chính',
+  graveyardVoice: 'Nghĩa Địa',
+} as const;
+
+const LEGACY_CHANNEL_NAMES: Record<keyof typeof CHANNEL_NAMES, string> = {
   guide: 'phuong-phap-choi',
   lobby: 'sanh-cho',
   village: 'san-lang',
@@ -24,7 +34,7 @@ export const CHANNEL_NAMES = {
   graveyardText: 'nghia-dia',
   mainVoice: 'Phòng Voice Chính',
   graveyardVoice: 'Nghĩa Địa',
-} as const;
+};
 
 export interface WerewolfArena {
   category: CategoryChannel;
@@ -100,11 +110,23 @@ export async function ensureArena(guild: Guild, botId: string): Promise<Werewolf
   }
 
   const ensureText = async (
-    name: string,
+    key: 'guide' | 'lobby' | 'village' | 'wolves' | 'graveyardText',
     mode: 'open' | 'readonly' | 'hidden',
   ): Promise<TextChannel> => {
+    const name = CHANNEL_NAMES[key];
     const existing = findText(guild, category.id, name);
     if (existing) return existing;
+
+    const legacy = findText(guild, category.id, LEGACY_CHANNEL_NAMES[key]);
+    if (legacy) {
+      try {
+        await legacy.setName(name);
+      } catch {
+        // Bỏ qua nếu Discord tạm giới hạn đổi tên kênh
+      }
+      return legacy;
+    }
+
     const overwrites: OverwriteResolvable[] = [botTextOverwrite(botId)];
     if (mode === 'hidden') {
       overwrites.push({
@@ -151,11 +173,11 @@ export async function ensureArena(guild: Guild, botId: string): Promise<Werewolf
     });
   };
 
-  const guide = await ensureText(CHANNEL_NAMES.guide, 'readonly');
-  const lobby = await ensureText(CHANNEL_NAMES.lobby, 'open');
-  const village = await ensureText(CHANNEL_NAMES.village, 'open');
-  const wolves = await ensureText(CHANNEL_NAMES.wolves, 'hidden');
-  const graveyardText = await ensureText(CHANNEL_NAMES.graveyardText, 'hidden');
+  const guide = await ensureText('guide', 'readonly');
+  const lobby = await ensureText('lobby', 'open');
+  const village = await ensureText('village', 'open');
+  const wolves = await ensureText('wolves', 'hidden');
+  const graveyardText = await ensureText('graveyardText', 'hidden');
   const mainVoice = await ensureVoice(CHANNEL_NAMES.mainVoice, false);
   const graveyardVoice = await ensureVoice(CHANNEL_NAMES.graveyardVoice, true);
 
@@ -198,7 +220,7 @@ export async function populateGuideChannel(
       await arena.guide.send(payload);
     }
   } catch (err) {
-    console.warn('[channelManager] Không thể cập nhật #phuong-phap-choi:', err);
+    console.warn('[channelManager] Không thể cập nhật #phương-pháp-chơi:', err);
   }
 }
 
@@ -249,6 +271,36 @@ export async function applyPhasePermissions(
   const guildId = arena.category.guild.id;
   const { accusedId = null, silencedPlayerId = null, round = 1 } = options;
 
+  const lobbyOverwrites: OverwriteResolvable[] = [
+    botTextOverwrite(botId),
+    {
+      id: guildId,
+      type: OverwriteType.Role,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+      deny: [
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.SendMessagesInThreads,
+        PermissionFlagsBits.CreatePublicThreads,
+        PermissionFlagsBits.CreatePrivateThreads,
+        PermissionFlagsBits.AddReactions,
+      ],
+    },
+  ];
+  for (const player of players) {
+    if (!player.alive) {
+      lobbyOverwrites.push({
+        id: player.id,
+        type: OverwriteType.Member,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+        deny: [
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.SendMessagesInThreads,
+          PermissionFlagsBits.AddReactions,
+        ],
+      });
+    }
+  }
+
   const villageOverwrites: OverwriteResolvable[] = [
     botTextOverwrite(botId),
     {
@@ -258,6 +310,8 @@ export async function applyPhasePermissions(
       deny: [
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.SendMessagesInThreads,
+        PermissionFlagsBits.CreatePublicThreads,
+        PermissionFlagsBits.CreatePrivateThreads,
         PermissionFlagsBits.AddReactions,
       ],
     },
@@ -381,9 +435,49 @@ export async function applyPhasePermissions(
     }
   }
 
+  const mainVoiceOverwrites: OverwriteResolvable[] = [
+    botVoiceOverwrite(botId),
+    {
+      id: guildId,
+      type: OverwriteType.Role,
+      allow: [PermissionFlagsBits.ViewChannel],
+      deny: [
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+        PermissionFlagsBits.Stream,
+      ],
+    },
+  ];
+  for (const player of players) {
+    if (player.alive) {
+      mainVoiceOverwrites.push({
+        id: player.id,
+        type: OverwriteType.Member,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+        ],
+      });
+    } else {
+      mainVoiceOverwrites.push({
+        id: player.id,
+        type: OverwriteType.Member,
+        allow: [PermissionFlagsBits.ViewChannel],
+        deny: [
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+          PermissionFlagsBits.Stream,
+        ],
+      });
+    }
+  }
+
   await Promise.all([
+    safeSetOverwrites(arena.lobby, lobbyOverwrites),
     safeSetOverwrites(arena.village, villageOverwrites),
     safeSetOverwrites(arena.wolves, wolfOverwrites),
+    safeSetOverwrites(arena.mainVoice, mainVoiceOverwrites),
     safeSetOverwrites(arena.graveyardText, graveyardTextOverwrites),
     safeSetOverwrites(arena.graveyardVoice, graveyardVoiceOverwrites),
   ]);
@@ -425,10 +519,24 @@ export async function resetArenaPermissions(
     },
   ];
 
+  const openVoice: OverwriteResolvable[] = [
+    botVoiceOverwrite(botId),
+    {
+      id: guildId,
+      type: OverwriteType.Role,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+      ],
+    },
+  ];
+
   await Promise.all([
     safeSetOverwrites(arena.lobby, openText),
     safeSetOverwrites(arena.village, openText),
     safeSetOverwrites(arena.wolves, hiddenText),
+    safeSetOverwrites(arena.mainVoice, openVoice),
     safeSetOverwrites(arena.graveyardText, hiddenText),
     safeSetOverwrites(arena.graveyardVoice, hiddenVoice),
   ]);

@@ -115,13 +115,32 @@ export async function moveToGraveyard(
   );
 }
 
+export async function muteNonPlayersInMainVoice(
+  guild: Guild,
+  arena: WerewolfArena,
+  players: readonly PlayerState[],
+): Promise<void> {
+  const playerIds = new Set(players.map((p) => p.id));
+  const members = [...arena.mainVoice.members.values()];
+  await Promise.all(
+    members.map(async (member) => {
+      if (member.user.bot || playerIds.has(member.id)) return;
+      await setMuteSafe(member, true);
+    }),
+  );
+  // Bảo đảm không sót thành viên ngoài cache
+  void guild;
+}
+
 export async function resetVoiceAfterGame(
   guild: Guild,
   arena: WerewolfArena,
   players: readonly PlayerState[],
 ): Promise<void> {
+  const handled = new Set<string>();
   await Promise.all(
     players.map(async (p) => {
+      handled.add(p.id);
       const member = await fetchMemberSafe(guild, p.id);
       if (!member?.voice.channelId) return;
       if (member.voice.channelId === arena.graveyardVoice.id) {
@@ -129,6 +148,13 @@ export async function resetVoiceAfterGame(
       } else {
         await setMuteSafe(member, false);
       }
+    }),
+  );
+  // Bỏ mute cho người không chơi nếu lỡ bị mute trước đó trong Phòng Voice Chính
+  await Promise.all(
+    [...arena.mainVoice.members.values()].map(async (member) => {
+      if (member.user.bot || handled.has(member.id)) return;
+      await setMuteSafe(member, false);
     }),
   );
 }
@@ -143,7 +169,16 @@ export async function enforceVoiceState(
   if (engine.phase === 'LOBBY' || engine.phase === 'ENDED') return;
 
   const player = engine.getPlayer(member.id);
-  if (!player) return;
+  if (!player) {
+    // Tài khoản không tham gia ván đấu không được nói trong Phòng Voice Chính hay Nghĩa Địa
+    if (
+      newState.channelId === arena.mainVoice.id ||
+      newState.channelId === arena.graveyardVoice.id
+    ) {
+      await setMuteSafe(member, true);
+    }
+    return;
+  }
 
   if (!player.alive) {
     if (newState.channelId === arena.mainVoice.id) {

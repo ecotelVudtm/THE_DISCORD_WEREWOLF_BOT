@@ -19,17 +19,19 @@
   <img src="https://img.shields.io/badge/License-MIT-1E2235?style=flat-square&labelColor=1E2235&color=9E2A2B" alt="License MIT" />
 </p>
 
-> Xem sổ tay đầy đủ cho người chơi và Quản trò tại [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md), gõ `/help` hoặc mở kênh `#phuong-phap-choi` trực tiếp trong Discord.
+> Xem sổ tay đầy đủ cho người chơi và Quản trò tại [docs/HUONG_DAN_NGUOI_CHOI.md](docs/HUONG_DAN_NGUOI_CHOI.md), gõ `/help` hoặc mở kênh `#phương-pháp-chơi` trực tiếp trong Discord.
 
 ---
 
 ## 1. Tính năng chính
 
 - **20 vai trò Ultimate Werewolf Deluxe phân màu theo phe** kèm **Điểm cân bằng** tự động và 3 bộ bài chọn nhanh (**Cơ bản / Mở rộng / Hỗn loạn**).
-- **Danh mục cố định `🐺 MA SÓI` + Phòng `#phuong-phap-choi`** (chỉ đọc, tự động hiển thị luật chơi và bảng 20 vai trò cho người mới).
-- **Thread riêng cho từng ván đấu**: Online tạo Thread trong `#san-lang`, Offline tạo Thread tại kênh gọi lệnh; hết ván tự khóa và lưu trữ (archive) để kênh chính luôn gọn gàng.
+- **Danh mục cố định `🐺 MA SÓI` + Phòng `#phương-pháp-chơi`** (chỉ đọc, tự động hiển thị luật chơi và bảng 20 vai trò cho người mới).
+- **Thread riêng cho từng ván đấu**: Online tạo Thread trong `#sân-làng`, Offline tạo Thread tại kênh gọi lệnh; hết ván tự khóa và lưu trữ (archive) để kênh chính luôn gọn gàng.
 - **Tự động gom người chơi vào Voice**: khi bắt đầu ván hoặc bấm **`[Gom vào Voice]`** (`/game gather`), bot tự kéo mọi người đã đăng ký từ kênh thoại khác về `Phòng Voice Chính`.
-- **Thao tác kín bằng Ephemeral Menu**: phe Sói bàn bạc tại `#hang-soi`; toàn bộ vai chức năng đơn bấm **`[Dùng kỹ năng đêm]`** ngay trên Thread ván đấu.
+- **Cô lập chặt người chết & người không chơi**: trong lúc ván đấu đang diễn ra, cả `#sảnh-chờ`, `#sân-làng` lẫn `Phòng Voice Chính` đều khóa chat/mic đối với người đã chết và tài khoản không tham gia.
+- **Tra cứu vai trò bất cứ lúc nào**: gõ **`/role`** hoặc bấm **`[Xem vai bí mật]`** để xem màu phe, kỹ năng, bình thuốc/lượt còn lại và cảnh báo trạng thái của riêng bạn.
+- **Thao tác kín bằng Ephemeral Menu**: phe Sói bàn bạc tại `#hang-sói`; toàn bộ vai chức năng đơn bấm **`[Dùng kỹ năng đêm]`** ngay trên Thread ván đấu.
 - **Bỏ phiếu 2 vòng & Nghĩa Địa**: Đề cử -> Biện hộ 60 giây (mở mic riêng) -> Phán quyết `🪢 Treo cổ` / `🕊️ Tha bổng`; người chết chuyển sang Voice `Nghĩa Địa` và xem nhật ký riêng.
 
 ---
@@ -51,12 +53,12 @@ Xem chi tiết kỹ năng từng vai trong [docs/HUONG_DAN_NGUOI_CHOI.md](docs/H
 
 | Kênh | Loại | Chức năng |
 | --- | --- | --- |
-| `#phuong-phap-choi` | Text (Read-only) | Sổ tay luật chơi và danh sách 20 vai trò phân màu cố định. |
-| `#sanh-cho` | Text | Tạo phòng `/game create`, chọn bộ bài, bật/tắt vai, gom Voice. |
-| `#san-lang` | Text | Nơi chứa **Thread riêng** của từng ván đấu. |
-| `#hang-soi` | Text | Phòng riêng của phe Sói vào ban đêm (chỉ Sói sống được nhắn). |
-| `#nghia-dia` | Text | Chat tự do cho người đã chết. |
-| `Phòng Voice Chính` | Voice | Voice chung; bot tự kéo người đã đăng ký vào và quản lý mic. |
+| `#phương-pháp-chơi` | Text (Read-only) | Sổ tay luật chơi và danh sách 20 vai trò phân màu cố định. |
+| `#sảnh-chờ` | Text | Tạo phòng `/game create`, chọn bộ bài, bật/tắt vai, gom Voice (khóa chat khi đang chơi). |
+| `#sân-làng` | Text | Nơi chứa **Thread riêng** của từng ván đấu (khóa người chết / người ngoài). |
+| `#hang-sói` | Text | Phòng riêng của phe Sói vào ban đêm (chỉ Sói sống được nhắn). |
+| `#nghĩa-địa` | Text | Chat tự do cho người đã chết. |
+| `Phòng Voice Chính` | Voice | Voice chung; bot tự kéo người đã đăng ký vào, khóa người chết và người không chơi. |
 | `Nghĩa Địa` | Voice | Voice riêng cho người đã chết nói chuyện tự do. |
 
 ---
@@ -97,8 +99,9 @@ npm test           # Chạy bộ unit test (node:test)
 | Lệnh | Mô tả |
 | --- | --- |
 | `/help` | Mở hướng dẫn tương tác (Tổng quan, Phe Dân, Sói & Phe thứ 3, Online & Offline). |
-| `/game setup` | Tạo danh mục `🐺 MA SÓI` và tự điền phòng `#phuong-phap-choi`. |
-| `/game create` | Tạo sảnh chờ ván Online mới tại `#sanh-cho`. |
+| `/role` | Xem vai trò, màu phe, kỹ năng và trạng thái hiện tại của riêng bạn. |
+| `/game setup` | Tạo danh mục `🐺 MA SÓI`, tự đổi tên kênh có dấu tiếng Việt và điền `#phương-pháp-chơi`. |
+| `/game create` | Tạo sảnh chờ ván Online mới tại `#sảnh-chờ`. |
 | `/game start` | Bắt đầu ván đấu, gom Voice và tạo Thread riêng. |
 | `/game gather` | Kéo toàn bộ người đã đăng ký từ kênh thoại khác vào `Phòng Voice Chính`. |
 | `/game status` | Xem trạng thái ván đấu đang chạy. |

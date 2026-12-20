@@ -4,10 +4,10 @@ export const gameCommand = new SlashCommandBuilder()
   .setName('game')
   .setDescription('Quản trò Ma Sói Online tự động trên Discord')
   .addSubcommand((sub) =>
-    sub.setName('setup').setDescription('Khởi tạo danh mục 🐺 MA SÓI và phòng #phuong-phap-choi'),
+    sub.setName('setup').setDescription('Khởi tạo danh mục 🐺 MA SÓI và phòng #phương-pháp-chơi'),
   )
   .addSubcommand((sub) =>
-    sub.setName('create').setDescription('Tạo sảnh chờ ván Ma Sói Online mới tại #sanh-cho'),
+    sub.setName('create').setDescription('Tạo sảnh chờ ván Ma Sói Online mới tại #sảnh-chờ'),
   )
   .addSubcommand((sub) =>
     sub.setName('start').setDescription('Bắt đầu ván đấu, gom Voice và tạo Thread riêng'),

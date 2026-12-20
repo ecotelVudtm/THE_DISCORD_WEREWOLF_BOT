@@ -24,6 +24,7 @@ import {
   gatherPlayersToMainVoice,
   moveToGraveyard,
   muteAllAliveForNight,
+  muteNonPlayersInMainVoice,
   resetVoiceAfterGame,
   unmuteAliveForDay,
 } from './voiceManager.js';
@@ -432,9 +433,11 @@ export class OnlineController {
 
       if (action === 'grave_log') {
         const player = session.engine.getPlayer(interaction.user.id);
-        if (player && player.alive && session.engine.phase !== 'ENDED') {
+        const isDeadPlayer = Boolean(player && !player.alive);
+        const gameEnded = session.engine.phase === 'ENDED';
+        if (!isDeadPlayer && !gameEnded) {
           await interaction.reply({
-            content: 'Chỉ người đã chết ở Nghĩa Địa mới được xem nhật ký toàn cục.',
+            content: 'Chỉ người chơi đã chết ở Nghĩa Địa mới được xem nhật ký toàn cục.',
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -832,8 +835,9 @@ export class OnlineController {
     session.matchThread = thread;
     session.matchChannel = thread ?? session.arena.village;
 
-    // Tự động kéo mọi người chơi đã đăng ký đang ở Voice khác về Phòng Voice Chính
+    // Tự động kéo mọi người chơi đã đăng ký đang ở Voice khác về Phòng Voice Chính và khóa mic người ngoài
     const moved = await gatherPlayersToMainVoice(guild, session.arena, session.engine.players);
+    await muteNonPlayersInMainVoice(guild, session.arena, session.engine.players);
     if (moved > 0) {
       await session.matchChannel
         .send({ content: `Đã tự động di chuyển **${moved}** người chơi vào <#${session.arena.mainVoice.id}>.` })
